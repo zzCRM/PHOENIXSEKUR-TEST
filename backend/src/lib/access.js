@@ -133,6 +133,7 @@ export function canRead(user, entity, record, scope = { siteIds: new Set() }) {
     if (entity === 'Site') return scope.siteIds.has(record.id);
     if (entity === 'Mission' || entity === 'MainCourante' || entity === 'Ronde' || entity === 'BonIntervention' || entity === 'PriseDeService' || entity === 'RondeExecution') return onAgentSite(record, scope);
     if (entity === 'Invoice') return record.client_id === clientId;
+    if (entity === 'MouvementStock') return onAgentSite(record, scope);
     if (entity === 'Document') {
       if (record.target_id && record.target_id !== clientId) return false;
       return record.target_type === 'tous' || record.target_type === 'client';

@@ -17,6 +17,7 @@ if (process.env.NODE_ENV !== 'production') {
 export const ENTITY_MODELS = {
   Agent: 'agent',
   Alerte: 'alerte',
+  ArticleStock: 'articleStock',
   BonIntervention: 'bonIntervention',
   CahierConsignes: 'cahierConsignes',
   Client: 'client',
@@ -31,6 +32,7 @@ export const ENTITY_MODELS = {
   Lead: 'lead',
   MainCourante: 'mainCourante',
   Mission: 'mission',
+  MouvementStock: 'mouvementStock',
   PostePlanning: 'postePlanning',
   Pointeau: 'pointeau',
   PretMateriel: 'pretMateriel',

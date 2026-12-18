@@ -97,10 +97,10 @@ function createEntityHandler(entityName) {
 }
 
 const ENTITY_NAMES = [
-  'Agent', 'Alerte', 'BonIntervention', 'CahierConsignes', 'Client',
+  'Agent', 'Alerte', 'ArticleStock', 'BonIntervention', 'CahierConsignes', 'Client',
   'CompanySettings', 'Conge', 'Contrat', 'Demande', 'Document',
   'FicheDePaie', 'Geolocation', 'Invoice', 'Lead', 'MainCourante',
-  'Mission', 'PostePlanning', 'PretMateriel', 'PriseDeService',
+  'Mission', 'MouvementStock', 'PostePlanning', 'PretMateriel', 'PriseDeService',
   'Ronde', 'RondeExecution', 'Site', 'User',
 ];
 
@@ -150,6 +150,30 @@ export const phoenix = {
     },
     async act(id, payload) {
       return apiFetch(`/pti/alerts/${id}`, { method: 'POST', body: JSON.stringify(payload) });
+    },
+  },
+
+  connect: {
+    async catalog() {
+      return apiFetch('/connect/catalog');
+    },
+    async list() {
+      return apiFetch('/connect');
+    },
+    async save(kind, payload) {
+      return apiFetch(`/connect/${kind}`, { method: 'PUT', body: JSON.stringify(payload) });
+    },
+    async test(kind) {
+      return apiFetch(`/connect/${kind}/test`, { method: 'POST', body: '{}' });
+    },
+    async keys() {
+      return apiFetch('/connect/keys/list');
+    },
+    async createKey(name) {
+      return apiFetch('/connect/keys', { method: 'POST', body: JSON.stringify({ name }) });
+    },
+    async revokeKey(id) {
+      return apiFetch(`/connect/keys/${id}`, { method: 'DELETE' });
     },
   },
 

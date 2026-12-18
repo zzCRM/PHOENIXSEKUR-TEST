@@ -76,6 +76,7 @@ export default function EspaceClient() {
   const canDocuments = perms.access_documents !== false;
   const canDemandes = droits.access_demandes !== false;
   const canFactures = perms.access_factures === true;
+  const canStock = perms.access_stock === true;
   const canInfos = true; // toujours accessible
 
   const { data: sites = [] } = useQuery({ queryKey: ['sites', companyId], queryFn: () => base44.entities.Site.filter({ company_id: companyId }), enabled: !!companyId });
@@ -106,6 +107,11 @@ export default function EspaceClient() {
     queryKey: ['factures_client', companyId],
     queryFn: () => base44.entities.Invoice.filter({ company_id: companyId }, '-date'),
     enabled: !!companyId && canFactures,
+  });
+  const { data: mouvementsStock = [] } = useQuery({
+    queryKey: ['stock_client', companyId],
+    queryFn: () => base44.entities.MouvementStock.filter({ company_id: companyId }, '-date', 200),
+    enabled: !!companyId && canStock,
   });
   const { data: docs = [] } = useQuery({
     queryKey: ['documents', companyId],
@@ -173,6 +179,7 @@ export default function EspaceClient() {
           {canPlanning && <TabsTrigger value="planning">Planning</TabsTrigger>}
           {canMainCourante && <TabsTrigger value="maincourante">Main courante</TabsTrigger>}
           {canFactures && <TabsTrigger value="factures">Factures et devis</TabsTrigger>}
+          {canStock && <TabsTrigger value="stock">Stock</TabsTrigger>}
           {canDocuments && <TabsTrigger value="documents">Mes documents</TabsTrigger>}
           {canDemandes && <TabsTrigger value="demandes">Demandes</TabsTrigger>}
           <TabsTrigger value="infos">Informations légales</TabsTrigger>
@@ -290,6 +297,19 @@ export default function EspaceClient() {
                   </div>
                   <Badge variant="outline">{Number(row.total_ttc || 0).toLocaleString('fr-FR')} €</Badge>
                 </Card>
+              ))}
+            </div>
+          </TabsContent>
+        )}
+
+        {canStock && (
+          <TabsContent value="stock">
+            <div className="space-y-2">
+              {mouvementsStock.filter((row) => visibleSites.some((site) => site.id === row.site_id)).length === 0 && (
+                <p className="text-sm text-muted-foreground">Aucun matériel affecté à vos sites.</p>
+              )}
+              {mouvementsStock.filter((row) => visibleSites.some((site) => site.id === row.site_id)).map((row) => (
+                <Card key={row.id} className="p-3 text-sm">{row.site_name || 'Site'} · {row.article_name} · {row.quantity} · {row.type}</Card>
               ))}
             </div>
           </TabsContent>

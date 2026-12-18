@@ -11,6 +11,7 @@ import {
   resolvePtiConfig,
   sanitizePtiConfig,
 } from './ptiRules.js';
+import { sendPtiSms } from './connectors.js';
 
 export function ptiConfigId(companyId) {
   return `pti-config-${companyId}`;
@@ -142,6 +143,16 @@ export async function submitPtiAlert(db, user, body, now = new Date().toISOStrin
       isSample: false,
     },
   });
+  try {
+    const sms = await sendPtiSms(user.companyId, record);
+    if (sms.status !== 'non_branche') {
+      record.sms_status = sms.status;
+      record.sms_error = sms.error || '';
+      await db.alerte.update({ where: { id: record.id }, data: { data: record } });
+    }
+  } catch {
+    record.sms_status = 'erreur';
+  }
   return record;
 }
 

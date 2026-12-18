@@ -11,6 +11,8 @@ import adminRoutes from './routes/admin.js';
 import publicRoutes from './routes/public.js';
 import reportRoutes from './routes/reports.js';
 import ptiRoutes from './routes/pti.js';
+import connectRoutes from './routes/connect.js';
+import v1Routes from './routes/v1.js';
 import { authMiddleware } from './middleware/auth.js';
 import { startReportScheduler } from './lib/report-scheduler.js';
 import { startEcartScheduler } from './lib/mainCouranteEcarts.js';
@@ -64,6 +66,8 @@ app.get('/api/config/google-maps-key', (req, res) => {
 
 app.use('/api/reports', reportRoutes);
 app.use('/api/pti', ptiRoutes);
+app.use('/api/connect', connectRoutes);
+app.use('/api/v1', v1Routes);
 app.use('/api/auth', authRoutes);
 app.use('/api/public', publicRoutes);
 app.use('/api/entities', entityRoutes);
