@@ -13,6 +13,7 @@ import reportRoutes from './routes/reports.js';
 import ptiRoutes from './routes/pti.js';
 import { authMiddleware } from './middleware/auth.js';
 import { startReportScheduler } from './lib/report-scheduler.js';
+import { startEcartScheduler } from './lib/mainCouranteEcarts.js';
 import { getSmtpStatus } from './lib/email.js';
 
 dotenv.config();
@@ -84,4 +85,5 @@ app.listen(PORT, () => {
       : '[email] SMTP non configuré — les invitations ne partiront pas par email',
   );
   startReportScheduler();
+  startEcartScheduler();
 });

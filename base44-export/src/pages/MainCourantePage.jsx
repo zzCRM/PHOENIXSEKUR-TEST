@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { base44 } from '@/api/base44Client';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { Plus, Download, Search } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -11,11 +11,10 @@ import { useCompany } from '@/lib/useCompany';
 import EventTypeFilter from '@/components/main-courante/EventTypeFilter';
 import MainCouranteTable from '@/components/main-courante/MainCouranteTable';
 import MainCouranteFormDialog from '@/components/main-courante/MainCouranteFormDialog';
-import { normalizeEntry, synthesizeAutoEvents } from '@/lib/mainCouranteEvents';
+import { mergeMainCourante } from '@/lib/mainCouranteEvents';
 
 export default function MainCourantePage() {
   const { companyId } = useCompany();
-  const qc = useQueryClient();
   const [showForm, setShowForm] = useState(false);
   const [dateRange, setDateRange] = useState({ start: '', end: '' });
   const [selectedSites, setSelectedSites] = useState(new Set());
@@ -24,35 +23,28 @@ export default function MainCourantePage() {
 
   const { data: entries = [] } = useQuery({
     queryKey: ['main_courante', companyId],
-    queryFn: () => base44.entities.MainCourante.filter({ company_id: companyId }, '-date', 1000),
+    queryFn: () => base44.entities.MainCourante.filter({ company_id: companyId }, '-date'),
     enabled: !!companyId,
+    refetchInterval: 15000,
   });
   const { data: prises = [] } = useQuery({
     queryKey: ['prises_service', companyId],
-    queryFn: () => base44.entities.PriseDeService.filter({ company_id: companyId }, '-date', 1000),
+    queryFn: () => base44.entities.PriseDeService.filter({ company_id: companyId }, '-date'),
     enabled: !!companyId,
+    refetchInterval: 15000,
   });
   const { data: rondeExecs = [] } = useQuery({
     queryKey: ['ronde_execs', companyId],
-    queryFn: () => base44.entities.RondeExecution.filter({ company_id: companyId }, '-date', 1000),
+    queryFn: () => base44.entities.RondeExecution.filter({ company_id: companyId }, '-date'),
     enabled: !!companyId,
+    refetchInterval: 15000,
   });
   const { data: sites = [] } = useQuery({ queryKey: ['sites', companyId], queryFn: () => base44.entities.Site.filter({ company_id: companyId }), enabled: !!companyId });
   const { data: agents = [] } = useQuery({ queryKey: ['agents', companyId], queryFn: () => base44.entities.Agent.filter({ company_id: companyId }), enabled: !!companyId });
 
   const agentsMap = useMemo(() => Object.fromEntries(agents.map(a => [a.id, a])), [agents]);
 
-  const deleteMut = useMutation({
-    mutationFn: (id) => base44.entities.MainCourante.delete(id),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['main_courante'] }),
-  });
-
-  // Fusion entrées manuelles (persistées) + événements auto (synthétisés)
-  const merged = useMemo(() => {
-    const manual = entries.map(normalizeEntry);
-    const auto = synthesizeAutoEvents({ prises, rondeExecs });
-    return [...manual, ...auto];
-  }, [entries, prises, rondeExecs]);
+  const merged = useMemo(() => mergeMainCourante({ entries, prises, rondeExecs }), [entries, prises, rondeExecs]);
 
   // Filtrage
   const filtered = useMemo(() => {
@@ -95,7 +87,7 @@ export default function MainCourantePage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Main courante</h1>
-          <p className="text-muted-foreground mt-1">Journal électronique des événements — alimentation automatique selon l'heure et le site</p>
+          <p className="text-muted-foreground mt-1">Journal des événements du terrain, mis à jour toutes les 15 secondes. Les lignes restent enregistrées.</p>
         </div>
         <div className="flex gap-2">
           <Button variant="outline" onClick={exportPDF} className="gap-2"><Download className="w-4 h-4" /> Export PDF</Button>
@@ -120,7 +112,7 @@ export default function MainCourantePage() {
       </Card>
 
       {/* Table */}
-      <MainCouranteTable entries={filtered} agentsMap={agentsMap} onDelete={(id) => deleteMut.mutate(id)} />
+      <MainCouranteTable entries={filtered} agentsMap={agentsMap} />
 
       {/* Form dialog */}
       <MainCouranteFormDialog open={showForm} onOpenChange={setShowForm} sites={sites} agents={agents} />

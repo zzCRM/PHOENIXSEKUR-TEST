@@ -21,6 +21,7 @@ import { useGeolocation } from '@/lib/useGeolocation';
 import { useFallDetection } from '@/lib/useFallDetection';
 import PtiCheckOverlay from '@/components/agent/PtiCheckOverlay';
 import { toast } from 'sonner';
+import { mergeMainCourante } from '@/lib/mainCouranteEvents';
 import PriseDeServiceNFC from '@/components/agent/PriseDeServiceNFC';
 import FinDeServicePhoto from '@/components/agent/FinDeServicePhoto';
 import RondeNFC, { flushRondeOutbox } from '@/components/agent/RondeNFC';
@@ -143,11 +144,12 @@ export default function EspaceAgent() {
     enabled: !!companyId,
   });
   const companySettings = settingsRows[0] || {};
-  const { data: services = [] } = useQuery({
+  const { data: servicesRaw = [] } = useQuery({
     queryKey: ['prises_service', companyId],
     queryFn: () => base44.entities.PriseDeService.filter({ company_id: companyId }, '-date', 80),
     enabled: !!companyId,
   });
+  const services = servicesRaw.filter((service) => !service.agent_id || service.agent_id === user?.id || service.agent_id === agentFiche?.id);
   const { data: rondes = [] } = useQuery({
     queryKey: ['rondes_agent', agentFiche?.id],
     queryFn: () => base44.entities.Ronde.filter({ company_id: companyId }),
@@ -155,12 +157,28 @@ export default function EspaceAgent() {
   });
   const { data: mainCouranteData = [] } = useQuery({
     queryKey: ['mc_agent', companyId],
-    queryFn: () => base44.entities.MainCourante.filter({ company_id: companyId }, '-date', 100),
+    queryFn: () => base44.entities.MainCourante.filter({ company_id: companyId }, '-date'),
     enabled: !!companyId && !!droits.acces_main_courante,
+    refetchInterval: 15000,
+  });
+  const { data: prisesJournal = [] } = useQuery({
+    queryKey: ['prises_journal', companyId],
+    queryFn: () => base44.entities.PriseDeService.filter({ company_id: companyId }, '-date'),
+    enabled: !!companyId && !!droits.acces_main_courante,
+    refetchInterval: 15000,
+  });
+  const { data: rondesJournal = [] } = useQuery({
+    queryKey: ['rondes_journal', companyId],
+    queryFn: () => base44.entities.RondeExecution.filter({ company_id: companyId }, '-date'),
+    enabled: !!companyId && !!droits.acces_main_courante,
+    refetchInterval: 15000,
   });
   const { data: ecarts = [] } = useQuery({
     queryKey: ['ecarts_agent', user?.email, companyId],
-    queryFn: () => base44.entities.PriseDeService.filter({ company_id: companyId }, '-date', 50),
+    queryFn: async () => {
+      const rows = await base44.entities.PriseDeService.filter({ company_id: companyId }, '-date', 200);
+      return rows.filter((row) => !row.agent_id || row.agent_id === user?.id || row.agent_id === agentFiche?.id);
+    },
     enabled: !!companyId && !!droits.acces_ecarts,
   });
   const { data: fiches = [] } = useQuery({
@@ -421,7 +439,9 @@ export default function EspaceAgent() {
   }, [qc]);
 
   const agentSiteIds = siteIdSet;
-  const mcFiltered = mainCouranteData.filter((mc) => agentSiteIds.includes(mc.site_id));
+  const mcFiltered = mergeMainCourante({ entries: mainCouranteData, prises: prisesJournal, rondeExecs: rondesJournal })
+    .filter((mc) => agentSiteIds.includes(mc.site_id) || (!mc.site_id && (mc.agent_id === user?.id || mc.agent_id === agentFiche?.id)))
+    .sort((a, b) => `${b.date || ''} ${b.time || ''}`.localeCompare(`${a.date || ''} ${a.time || ''}`));
   const rondesFiltrees = rondes.filter((r) => r.status !== 'inactif' && agentSiteIds.includes(r.site_id));
   const checkpoints = rondesFiltrees.flatMap((r) => (r.checkpoints || []).map((cp) => ({
     ...cp,
@@ -799,12 +819,13 @@ export default function EspaceAgent() {
                 <p className="text-muted-foreground text-sm">Aucune entrée pour vos sites.</p>
               ) : (
                 <div className="space-y-3">
-                  {mcFiltered.slice(0, 50).map((entry) => (
+                  {mcFiltered.slice(0, 200).map((entry) => (
                     <Card key={entry.id} className={`p-3 ${entry.severity === 'urgent' ? 'border-l-4 border-l-red-500' : entry.severity === 'attention' ? 'border-l-4 border-l-amber-400' : ''}`}>
                       <div className="flex items-start justify-between gap-2">
+                        {entry.photo_url && <img src={entry.photo_url} alt="" className="h-12 w-12 rounded object-cover" />}
                         <div className="flex-1">
                           <div className="flex items-center gap-2 flex-wrap mb-1">
-                            <Badge variant="outline" className="text-xs">{entry.type}</Badge>
+                            <Badge variant="outline" className="text-xs">{entry.event_label || entry.type}</Badge>
                             <span className="text-xs text-muted-foreground">{entry.site_name}</span>
                             {entry.agent_name && <span className="text-xs text-muted-foreground">• {entry.agent_name}</span>}
                           </div>

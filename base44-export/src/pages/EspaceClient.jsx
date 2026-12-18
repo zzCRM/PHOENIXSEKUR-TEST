@@ -16,6 +16,7 @@ import { fr } from 'date-fns/locale';
 import { useCompany } from '@/lib/useCompany';
 import { toast } from 'sonner';
 import { downloadMainCouranteReport } from '@/lib/downloadMainCouranteReport';
+import { mergeMainCourante } from '@/lib/mainCouranteEvents';
 
 const TYPE_CONFIG = {
   arrivee: { label: 'Arrivée', color: 'text-green-600' },
@@ -74,6 +75,7 @@ export default function EspaceClient() {
   const canMainCourante = droits.access_main_courante !== false;
   const canDocuments = perms.access_documents !== false;
   const canDemandes = droits.access_demandes !== false;
+  const canFactures = perms.access_factures === true;
   const canInfos = true; // toujours accessible
 
   const { data: sites = [] } = useQuery({ queryKey: ['sites', companyId], queryFn: () => base44.entities.Site.filter({ company_id: companyId }), enabled: !!companyId });
@@ -84,8 +86,26 @@ export default function EspaceClient() {
   });
   const { data: mainCourante = [] } = useQuery({
     queryKey: ['main_courante', companyId],
-    queryFn: () => base44.entities.MainCourante.filter({ company_id: companyId }, '-date', 500),
+    queryFn: () => base44.entities.MainCourante.filter({ company_id: companyId }, '-date'),
     enabled: !!companyId && canMainCourante,
+    refetchInterval: 15000,
+  });
+  const { data: prisesClient = [] } = useQuery({
+    queryKey: ['prises_client', companyId],
+    queryFn: () => base44.entities.PriseDeService.filter({ company_id: companyId }, '-date'),
+    enabled: !!companyId && canMainCourante,
+    refetchInterval: 15000,
+  });
+  const { data: rondesClient = [] } = useQuery({
+    queryKey: ['rondes_client_exec', companyId],
+    queryFn: () => base44.entities.RondeExecution.filter({ company_id: companyId }, '-date'),
+    enabled: !!companyId && canMainCourante,
+    refetchInterval: 15000,
+  });
+  const { data: factures = [] } = useQuery({
+    queryKey: ['factures_client', companyId],
+    queryFn: () => base44.entities.Invoice.filter({ company_id: companyId }, '-date'),
+    enabled: !!companyId && canFactures,
   });
   const { data: docs = [] } = useQuery({
     queryKey: ['documents', companyId],
@@ -119,7 +139,10 @@ export default function EspaceClient() {
   const days = eachDayOfInterval({ start: monthStart, end: monthEnd });
 
   const filteredMissions = missions.filter(m => (selectedSite === 'all' || m.site_id === selectedSite) && visibleSites.some(s => s.id === m.site_id));
-  const filteredMC = mainCourante.filter(e => (selectedSite === 'all' || e.site_id === selectedSite) && visibleSites.some(s => s.id === e.site_id));
+  const journal = mergeMainCourante({ entries: mainCourante, prises: prisesClient, rondeExecs: rondesClient });
+  const filteredMC = journal
+    .filter(e => (selectedSite === 'all' || e.site_id === selectedSite) && visibleSites.some(s => s.id === e.site_id))
+    .sort((a, b) => `${b.date || ''} ${b.time || ''}`.localeCompare(`${a.date || ''} ${a.time || ''}`));
   const clientDocs = docs.filter(d => d.target_type === 'tous' || d.target_type === 'client');
 
   const getMissionForDay = (day, siteId) => {
@@ -149,6 +172,7 @@ export default function EspaceClient() {
         <TabsList className="mb-6 flex-wrap h-auto gap-1">
           {canPlanning && <TabsTrigger value="planning">Planning</TabsTrigger>}
           {canMainCourante && <TabsTrigger value="maincourante">Main courante</TabsTrigger>}
+          {canFactures && <TabsTrigger value="factures">Factures et devis</TabsTrigger>}
           {canDocuments && <TabsTrigger value="documents">Mes documents</TabsTrigger>}
           {canDemandes && <TabsTrigger value="demandes">Demandes</TabsTrigger>}
           <TabsTrigger value="infos">Informations légales</TabsTrigger>
@@ -228,18 +252,19 @@ export default function EspaceClient() {
                   </div>
                 )}
                 {filteredMC.map(entry => {
-                  const config = TYPE_CONFIG[entry.type] || TYPE_CONFIG.autre;
+                  const config = TYPE_CONFIG[entry.event_type] || TYPE_CONFIG[entry.type] || { label: entry.event_label || 'Événement', color: 'text-gray-600' };
                   return (
                     <Card key={entry.id} className={`p-3 ${entry.severity === 'urgent' ? 'border-l-4 border-l-red-500' : entry.severity === 'attention' ? 'border-l-4 border-l-amber-400' : ''}`}>
                       <div className="flex items-start gap-3">
+                        {entry.photo_url && <img src={entry.photo_url} alt="" className="h-14 w-14 rounded object-cover" />}
                         <div className="flex-1">
                           <div className="flex items-center gap-2 flex-wrap mb-1">
-                            <Badge variant="outline" className={`${config.color} text-xs`}>{config.label}</Badge>
+                            <Badge variant="outline" className={`${config.color} text-xs`}>{entry.event_label || config.label}</Badge>
                             <span className="text-xs text-muted-foreground">{entry.site_name}</span>
                             {entry.agent_name && <span className="text-xs text-muted-foreground">• {entry.agent_name}</span>}
                           </div>
-                          <p className="text-sm">{entry.content}</p>
-                          <p className="text-xs text-muted-foreground mt-1">{entry.date && format(new Date(entry.date), 'dd/MM/yyyy', { locale: fr })} {entry.time && `à ${entry.time}`}</p>
+                          <p className="text-sm whitespace-pre-wrap">{entry.content}</p>
+                          <p className="text-xs text-muted-foreground mt-1">{entry.date && format(new Date(`${entry.date}T00:00:00`), 'dd/MM/yyyy', { locale: fr })} {entry.time && `à ${entry.time}`}</p>
                         </div>
                         {entry.severity === 'urgent' && <AlertTriangle className="w-4 h-4 text-red-500 shrink-0" />}
                       </div>
@@ -250,6 +275,25 @@ export default function EspaceClient() {
             </>
           )}
         </TabsContent>
+
+        {canFactures && (
+          <TabsContent value="factures">
+            <div className="space-y-3">
+              {factures.filter((row) => row.client_id === myClient?.id).length === 0 && (
+                <p className="text-sm text-muted-foreground">Aucune facture ni devis pour le moment.</p>
+              )}
+              {factures.filter((row) => row.client_id === myClient?.id).map((row) => (
+                <Card key={row.id} className="p-3 flex items-center justify-between gap-3">
+                  <div>
+                    <p className="font-medium">{row.doc_type === 'devis' ? 'Devis' : 'Facture'} {row.invoice_number || ''}</p>
+                    <p className="text-xs text-muted-foreground">{row.date || ''} · {row.status || ''}</p>
+                  </div>
+                  <Badge variant="outline">{Number(row.total_ttc || 0).toLocaleString('fr-FR')} €</Badge>
+                </Card>
+              ))}
+            </div>
+          </TabsContent>
+        )}
 
         {/* DOCUMENTS */}
         <TabsContent value="documents">
