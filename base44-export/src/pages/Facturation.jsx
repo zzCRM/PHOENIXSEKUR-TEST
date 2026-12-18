@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { base44 } from '@/api/base44Client';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { FileText, Search, MoreHorizontal, Pencil, Trash2, Building2, Euro, Download } from 'lucide-react';
+import { FileText, Search, MoreHorizontal, Pencil, Trash2, Euro, Download } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -25,13 +25,14 @@ export default function Facturation() {
   const [editInvoice, setEditInvoice] = useState(null);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [docKind, setDocKind] = useState('facture');
   const qc = useQueryClient();
 
   const { data: invoices = [], isLoading } = useQuery({ queryKey: ['invoices', companyId], queryFn: () => base44.entities.Invoice.filter({ company_id: companyId }, '-date', 100), enabled: !!companyId });
   const { data: clients = [] } = useQuery({ queryKey: ['clients', companyId], queryFn: () => base44.entities.Client.filter({ company_id: companyId }), enabled: !!companyId });
 
   const createMut = useMutation({
-    mutationFn: (data) => base44.entities.Invoice.create({ ...data, company_id: companyId }),
+    mutationFn: (data) => base44.entities.Invoice.create({ ...data, company_id: companyId, doc_type: docKind }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['invoices', companyId] }); setShowForm(false); toast.success('Facture créée avec succès'); },
     onError: (error) => { toast.error('Échec de la création : ' + (error.message || 'Erreur inconnue')); },
   });
@@ -46,17 +47,24 @@ export default function Facturation() {
     onError: (error) => { toast.error('Échec de la suppression : ' + (error.message || 'Erreur inconnue')); },
   });
 
-  const filtered = invoices
+  const documents = invoices.filter(i => (i.doc_type || 'facture') === docKind);
+  const filtered = documents
     .filter(i => statusFilter === 'all' || i.status === statusFilter)
     .filter(i => `${i.invoice_number} ${i.client_name}`.toLowerCase().includes(search.toLowerCase()));
 
-  const totalPaid = invoices.filter(i => i.status === 'payee').reduce((s, i) => s + (i.total_ttc || 0), 0);
-  const totalPending = invoices.filter(i => i.status === 'envoyee').reduce((s, i) => s + (i.total_ttc || 0), 0);
-  const totalOverdue = invoices.filter(i => i.status === 'en_retard').reduce((s, i) => s + (i.total_ttc || 0), 0);
+  const totalPaid = documents.filter(i => i.status === 'payee').reduce((s, i) => s + (i.total_ttc || 0), 0);
+  const totalPending = documents.filter(i => i.status === 'envoyee').reduce((s, i) => s + (i.total_ttc || 0), 0);
+  const totalOverdue = documents.filter(i => i.status === 'en_retard').reduce((s, i) => s + (i.total_ttc || 0), 0);
 
   return (
     <div>
-      <PageHeader title="Facturation" subtitle={`${invoices.length} factures`} actionLabel="Nouvelle facture" onAction={() => setShowForm(true)} />
+      <PageHeader title="Facturation" subtitle={docKind === 'devis' ? `${documents.length} devis` : `${documents.length} factures`} actionLabel={docKind === 'devis' ? 'Nouveau devis' : 'Nouvelle facture'} onAction={() => setShowForm(true)} />
+      <Tabs value={docKind} onValueChange={setDocKind} className="mb-4">
+        <TabsList>
+          <TabsTrigger value="facture">Factures</TabsTrigger>
+          <TabsTrigger value="devis">Devis</TabsTrigger>
+        </TabsList>
+      </Tabs>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
         <StatCard title="Encaissé" value={`${totalPaid.toLocaleString('fr-FR')} €`} icon={Euro} />

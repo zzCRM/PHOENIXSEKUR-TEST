@@ -7,7 +7,7 @@ import {
   Navigation, UserPlus, CalendarDays,
   FileSignature, ClipboardCheck, Clock, ScanLine,
   ShieldCheck, FileDown, TrendingUp, Info, X, CalendarClock, Wallet,
-  Calendar, Shield, Bookmark, CreditCard, Phone, AlertTriangle,
+  Calendar, Shield, Bookmark, CreditCard, Phone, AlertTriangle, Package, Plug,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useQuery } from '@tanstack/react-query';
@@ -45,6 +45,7 @@ const baseNavGroups = [
     label: 'Exploitation',
     items: [
       { icon: Calendar, label: 'Planning', path: '/planning' },
+      { icon: CalendarClock, label: 'Planning auto', path: '/planning-auto' },
       { icon: ClipboardCheck, label: 'Services', path: '/missions' },
       { icon: Navigation, label: 'Supervision', path: '/carte', live: true },
       { icon: BookOpen, label: 'Main courante', shortLabel: 'Courante', path: '/main-courante' },
@@ -62,6 +63,7 @@ const baseNavGroups = [
       { icon: FileDown, label: 'Bons d\'audit', shortLabel: 'Audits', path: '/bons-intervention' },
       { icon: Building2, label: 'Clients', path: '/clients' },
       { icon: Wallet, label: 'Prépaie', path: '/prepaie' },
+      { icon: Package, label: 'Stocks', path: '/stocks' },
       { icon: CalendarDays, label: 'Congés', path: '/conges' },
     ],
   },
@@ -72,12 +74,14 @@ const baseNavGroups = [
       { icon: CalendarClock, label: 'Heures', path: '/heures-collaborateurs' },
       { icon: FileText, label: 'Rapports', path: '/rapports-pdf' },
       { icon: TrendingUp, label: 'Leads', path: '/leads' },
+      { icon: TrendingUp, label: 'Marge', path: '/marge' },
     ],
   },
   {
     label: 'Paramètres',
     items: [
       { icon: Info, label: 'Paramètres', path: '/parametres-societe' },
+      { icon: Plug, label: 'Connexions', path: '/connexions' },
       { icon: MessageSquare, label: 'Demandes', path: '/demandes' },
       { icon: FileSignature, label: 'Contrats', path: '/contrats' },
       { icon: FileText, label: 'Documents', path: '/documents' },

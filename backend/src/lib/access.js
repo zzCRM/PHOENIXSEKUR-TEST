@@ -109,11 +109,14 @@ export function canRead(user, entity, record, scope = { siteIds: new Set() }) {
     if (entity === 'Agent') return record.id === scope.ficheAgent?.id;
     if (entity === 'CompanySettings') return !isPtiConfigRecord(entity, record) && !isRolesConfigRecord(entity, record);
     if (entity === 'Site') return scope.siteIds.has(record.id) || ownAgent(record, user, scope);
-    if (entity === 'Mission' || entity === 'PriseDeService' || entity === 'FicheDePaie' || entity === 'RondeExecution' || entity === 'Geolocation' || entity === 'Conge') {
+    if (entity === 'Mission' || entity === 'FicheDePaie' || entity === 'Geolocation' || entity === 'Conge') {
       return ownAgent(record, user, scope);
     }
+    if (entity === 'PriseDeService' || entity === 'RondeExecution') {
+      return ownAgent(record, user, scope) || onAgentSite(record, scope);
+    }
     if (entity === 'Ronde' || entity === 'Pointeau' || entity === 'MainCourante' || entity === 'CahierConsignes' || entity === 'BonIntervention' || entity === 'PostePlanning') {
-      return onAgentSite(record, scope);
+      return onAgentSite(record, scope) || (entity === 'MainCourante' && !record.site_id && ownAgent(record, user, scope));
     }
     if (entity === 'Document') {
       if (record.target_type === 'tous') return true;
@@ -128,8 +131,9 @@ export function canRead(user, entity, record, scope = { siteIds: new Set() }) {
     if (entity === 'Client') return record.id === clientId;
     if (entity === 'CompanySettings') return !isPtiConfigRecord(entity, record) && !isRolesConfigRecord(entity, record);
     if (entity === 'Site') return scope.siteIds.has(record.id);
-    if (entity === 'Mission' || entity === 'MainCourante' || entity === 'Ronde' || entity === 'BonIntervention') return onAgentSite(record, scope);
+    if (entity === 'Mission' || entity === 'MainCourante' || entity === 'Ronde' || entity === 'BonIntervention' || entity === 'PriseDeService' || entity === 'RondeExecution') return onAgentSite(record, scope);
     if (entity === 'Invoice') return record.client_id === clientId;
+    if (entity === 'MouvementStock') return onAgentSite(record, scope);
     if (entity === 'Document') {
       if (record.target_id && record.target_id !== clientId) return false;
       return record.target_type === 'tous' || record.target_type === 'client';
@@ -156,6 +160,10 @@ export function canWrite(user, entity, record, operation, scope = { siteIds: new
       return operation === 'create' && ownAgent(record, user, scope) && (!record.site_id || scope.siteIds.has(record.site_id));
     }
     if (!AGENT_WRITE.has(entity)) return false;
+    if (entity === 'MainCourante' && !record.site_id) return ownAgent(record, user, scope);
+    if (entity === 'PriseDeService' || entity === 'RondeExecution' || entity === 'Geolocation') {
+      return ownAgent(record, user, scope);
+    }
     return canRead(user, entity, record, scope);
   }
   if (user.role === 'client') {

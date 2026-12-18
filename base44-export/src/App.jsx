@@ -44,6 +44,10 @@ import Leads from '@/pages/Leads';
 import Login from '@/pages/Login';
 import AcceptInvitation from '@/pages/AcceptInvitation';
 import SuperAdmin from '@/pages/SuperAdmin';
+import Connexions from '@/pages/Connexions';
+import Stocks from '@/pages/Stocks';
+import Marge from '@/pages/Marge';
+import PlanningAuto from '@/pages/PlanningAuto';
 
 const AuthenticatedApp = () => {
   const { isLoadingAuth, isLoadingPublicSettings, authError, navigateToLogin } = useAuth();
@@ -71,6 +75,7 @@ const AuthenticatedApp = () => {
       <Route element={<AppLayout />}>
         <Route path="/" element={<Dashboard />} />
         <Route path="/planning" element={<PlanningAvance />} />
+        <Route path="/planning-auto" element={<PlanningAuto />} />
         <Route path="/missions" element={<Missions />} />
         <Route path="/agents" element={<Agents />} />
         <Route path="/roles" element={<RolesPermissions />} />
@@ -90,6 +95,9 @@ const AuthenticatedApp = () => {
         <Route path="/inviter" element={<InviterUtilisateurs />} />
         <Route path="/conges" element={<Conges />} />
         <Route path="/parametres-societe" element={<ParametresSociete />} />
+        <Route path="/connexions" element={<Connexions />} />
+        <Route path="/stocks" element={<Stocks />} />
+        <Route path="/marge" element={<Marge />} />
         <Route path="/cahier-consignes" element={<CahierConsignesPage />} />
         <Route path="/onboarding" element={<OnboardingSociete />} />
         <Route path="/contrats" element={<Contrats />} />

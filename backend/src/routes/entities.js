@@ -298,6 +298,9 @@ router.delete('/:entityName/:id', async (req, res) => {
     if (!existing || !assertCanAccessRow(req, existing) || !canRead(req.user, entityName, record, scope)) {
       return res.status(404).json({ error: 'Not found' });
     }
+    if (entityName === 'MainCourante') {
+      return res.status(403).json({ error: 'Une ligne de main courante ne se supprime pas. Ajoutez une correction.' });
+    }
     if (!canWrite(req.user, entityName, record, 'delete', scope)) {
       return res.status(403).json({ error: 'Accès refusé' });
     }

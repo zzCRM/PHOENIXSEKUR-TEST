@@ -6,6 +6,7 @@ import {
   checkRondeExecution,
   normalizeNfcTag,
 } from '../../../shared/pointeaux.js';
+import { applyMovement } from '../../../shared/stock.js';
 
 const sameJson = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
@@ -139,6 +140,21 @@ export async function beforeWrite({ entityName, operation, companyId, id, incomi
       );
     }
     return {};
+  }
+
+  if (entityName === 'MouvementStock' && operation === 'create') {
+    const articleId = next.article_id;
+    const row = articleId ? await getEntityDelegate('ArticleStock').findUnique({ where: { id: String(articleId) } }) : null;
+    if (!row || row.companyId !== companyId) {
+      throw new IntegrityError('article_introuvable', 'Article de stock introuvable.', 404);
+    }
+    const article = toApiRecord(row);
+    const quantity = applyMovement(article.quantity, next);
+    await getEntityDelegate('ArticleStock').update({
+      where: { id: row.id },
+      data: { data: { ...row.data, quantity } },
+    });
+    return { data: { ...next, article_name: article.name || next.article_name || '', quantity_after: quantity } };
   }
 
   return {};

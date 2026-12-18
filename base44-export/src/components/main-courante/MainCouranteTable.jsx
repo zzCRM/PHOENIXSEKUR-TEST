@@ -1,5 +1,5 @@
-import React, { useState, useMemo } from 'react';
-import { MapPin, Trash2, Sparkles, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react';
+import React, { useState } from 'react';
+import { MapPin, Sparkles, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -23,7 +23,7 @@ const fmtDateTime = (date, time) => {
   } catch { return `${date || ''} ${time || ''}`; }
 };
 
-export default function MainCouranteTable({ entries, agentsMap = {}, onDelete }) {
+export default function MainCouranteTable({ entries, agentsMap = {} }) {
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(25);
   const [selected, setSelected] = useState(new Set());
@@ -57,6 +57,7 @@ export default function MainCouranteTable({ entries, agentsMap = {}, onDelete })
               <th className="px-3 py-2.5 text-left font-medium">Type</th>
               <th className="px-3 py-2.5 text-left font-medium">Informations</th>
               <th className="px-3 py-2.5 text-center font-medium w-12">Loc.</th>
+              <th className="px-3 py-2.5 text-center font-medium w-16">Photo</th>
               <th className="px-3 py-2.5 text-left font-medium">Service</th>
               <th className="px-3 py-2.5 text-left font-medium">Spécialité</th>
               <th className="px-3 py-2.5 text-left font-medium">Collaborateur</th>
@@ -66,7 +67,7 @@ export default function MainCouranteTable({ entries, agentsMap = {}, onDelete })
           <tbody>
             {slice.length === 0 && (
               <tr>
-                <td colSpan={10} className="text-center py-16 text-muted-foreground">
+                <td colSpan={11} className="text-center py-16 text-muted-foreground">
                   <MapPin className="w-10 h-10 mx-auto mb-3 opacity-20" />
                   <p>Aucune entrée pour cette sélection</p>
                 </td>
@@ -106,18 +107,19 @@ export default function MainCouranteTable({ entries, agentsMap = {}, onDelete })
                       </a>
                     ) : <span className="text-muted-foreground/30">—</span>}
                   </td>
+                  <td className="px-3 py-2.5 align-top text-center">
+                    {e.photo_url ? (
+                      <a href={e.photo_url} target="_blank" rel="noreferrer">
+                        <img src={e.photo_url} alt="" className="h-10 w-10 rounded object-cover mx-auto" />
+                      </a>
+                    ) : <span className="text-muted-foreground/30">—</span>}
+                  </td>
                   <td className="px-3 py-2.5 align-top font-mono text-xs text-muted-foreground">{e.mission_id ? shortRef(e.mission_id) : '—'}</td>
                   <td className="px-3 py-2.5 align-top">
                     {fonction ? <Badge variant="secondary" className="text-xs">{fonction}</Badge> : <span className="text-muted-foreground/30">—</span>}
                   </td>
                   <td className="px-3 py-2.5 align-top text-foreground">{e.agent_name || '—'}</td>
-                  <td className="px-3 py-2.5 align-top">
-                    {!e.auto && onDelete && (
-                      <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => onDelete(e.id)}>
-                        <Trash2 className="w-3.5 h-3.5 text-destructive" />
-                      </Button>
-                    )}
-                  </td>
+                  <td className="px-3 py-2.5 align-top"></td>
                 </tr>
               );
             })}

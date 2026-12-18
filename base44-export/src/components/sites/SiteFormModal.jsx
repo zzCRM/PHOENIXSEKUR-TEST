@@ -4,15 +4,13 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Textarea } from '@/components/ui/textarea';
-import { Badge } from '@/components/ui/badge';
 import { base44 } from '@/api/base44Client';
 import { toast } from 'sonner';
 import { useCompany } from '@/lib/useCompany';
 import {
-  Pencil, Info, X, Maximize2, Palette, Plus, ChevronDown, Crosshair,
+  Pencil, Info, X, Maximize2, Palette,
   MapPin, Camera, Upload, Trash2, Building2, Info as InfoIcon, Lock,
-  Users, Package, FileText, Mountain, Settings, Construction
+  Users, Package, FileText, Mountain, Settings
 } from 'lucide-react';
 import SiteMap from '@/components/sites/SiteMap';
 import AddressAutocomplete from '@/components/shared/AddressAutocomplete';
@@ -21,6 +19,7 @@ import CollaborateursTab from '@/components/sites/tabs/CollaborateursTab';
 import InstructionsTab from '@/components/sites/tabs/InstructionsTab';
 import ClesAccesTab from '@/components/sites/tabs/ClesAccesTab';
 import ParametresTab from '@/components/sites/tabs/ParametresTab';
+import StockTab from '@/components/sites/tabs/StockTab';
 
 const NAV = [
   { id: 'general', label: 'Général', icon: Info },
@@ -48,19 +47,6 @@ function SectionHeader({ icon: Icon, title }) {
         <Icon className="w-3.5 h-3.5 text-primary" />
       </div>
       <h3 className="text-base font-semibold text-foreground">{title}</h3>
-    </div>
-  );
-}
-
-function ComingSoon({ icon: Icon, title, description }) {
-  return (
-    <div className="flex flex-col items-center justify-center py-20 text-center">
-      <div className="w-14 h-14 rounded-full bg-muted flex items-center justify-center mb-4">
-        <Construction className="w-6 h-6 text-muted-foreground" />
-      </div>
-      <p className="font-semibold text-foreground">{title}</p>
-      <p className="text-sm text-muted-foreground mt-1 max-w-xs">{description}</p>
-      <Badge variant="outline" className="mt-4 text-xs">Bientôt disponible</Badge>
     </div>
   );
 }
@@ -320,10 +306,7 @@ export default function SiteFormModal({ open, onClose, onSubmit, site, clients =
 
             {activeTab === 'specialites' && <SpecialitesTab form={form} update={update} />}
             {activeTab === 'collaborateurs' && <CollaborateursTab form={form} update={update} />}
-            {activeTab === 'stock' && (
-              <ComingSoon icon={Package} title="Affectations de stock"
-                description="Gérez le matériel et les équipements affectés à ce site." />
-            )}
+            {activeTab === 'stock' && <StockTab siteId={site?.id} />}
 
             {activeTab === 'instructions' && <InstructionsTab form={form} update={update} />}
 
