@@ -112,6 +112,7 @@ model Agent {
   createdBy   String?  @map("created_by")
   isSample    Boolean  @default(false) @map("is_sample")
 
+  @@unique([companyId, id])
   @@index([companyId])
   @@map("agents")
 }
@@ -168,6 +169,7 @@ model Client {
   createdBy   String?  @map("created_by")
   isSample    Boolean  @default(false) @map("is_sample")
 
+  @@unique([companyId, id])
   @@index([companyId])
   @@map("clients")
 }
@@ -322,6 +324,7 @@ model Mission {
   createdBy   String?  @map("created_by")
   isSample    Boolean  @default(false) @map("is_sample")
 
+  @@unique([companyId, id])
   @@index([companyId])
   @@map("missions")
 }
@@ -425,6 +428,9 @@ model Site {
   createdBy   String?  @map("created_by")
   isSample    Boolean  @default(false) @map("is_sample")
 
+  posts       SecurityPost[]
+
+  @@unique([companyId, id])
   @@index([companyId])
   @@map("sites")
 }
@@ -470,4 +476,220 @@ model StoredFile {
 
   @@index([companyId])
   @@map("stored_files")
+}
+
+// ─── Lot 1 : fondation relationnelle ───────────────────────────────────────
+// Les tables JSON existantes restent la source de vérité des écrans actuels.
+// Ces modèles préparent les moteurs suivants sans double écriture indépendante.
+
+model Company {
+  id        String   @id
+  name      String?
+  createdAt DateTime @default(now()) @map("created_at")
+  agencies  Agency[]
+
+  @@map("companies")
+}
+
+model Agency {
+  id        String  @id
+  companyId String  @map("company_id")
+  name      String
+  company   Company @relation(fields: [companyId], references: [id])
+
+  @@unique([companyId, id])
+  @@index([companyId])
+  @@map("agencies")
+}
+
+model ServiceContract {
+  id        String  @id
+  companyId String  @map("company_id")
+  clientId  String  @map("client_id")
+  agencyId  String? @map("agency_id")
+  title     String?
+  status    String  @default("actif")
+
+  @@unique([companyId, id])
+  @@index([companyId])
+  @@map("service_contracts")
+}
+
+model SecurityPost {
+  id        String @id
+  companyId String @map("company_id")
+  siteId    String @map("site_id")
+  name      String
+  site      Site   @relation(fields: [companyId, siteId], references: [companyId, id])
+  policies  PostPolicy[]
+  vacations Vacation[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, id, siteId])
+  @@index([companyId, siteId])
+  @@map("security_posts")
+}
+
+model Qualification {
+  id        String @id
+  companyId String @map("company_id")
+  code      String
+  label     String
+
+  @@unique([companyId, code])
+  @@unique([companyId, id])
+  @@map("qualifications")
+}
+
+model AgentQualification {
+  id               String @id
+  companyId        String @map("company_id")
+  agentId          String @map("agent_id")
+  qualificationId  String @map("qualification_id")
+
+  @@unique([companyId, agentId, qualificationId])
+  @@index([companyId])
+  @@map("agent_qualifications")
+}
+
+model Vacation {
+  id                 String   @id
+  companyId          String   @map("company_id")
+  siteId             String   @map("site_id")
+  postId             String   @map("post_id")
+  missionId          String?  @map("mission_id")
+  startsAt           DateTime @map("starts_at")
+  endsAt             DateTime @map("ends_at")
+  requiredHeadcount  Int      @default(1) @map("required_headcount")
+  post               SecurityPost @relation(fields: [companyId, postId], references: [companyId, id])
+  assignments        VacationAssignment[]
+
+  @@unique([companyId, id])
+  @@index([companyId, siteId])
+  @@map("vacations")
+}
+
+model VacationAssignment {
+  id         String @id
+  companyId  String @map("company_id")
+  vacationId String @map("vacation_id")
+  agentId    String @map("agent_id")
+  vacation   Vacation @relation(fields: [companyId, vacationId], references: [companyId, id])
+
+  @@unique([companyId, vacationId, agentId])
+  @@index([companyId, agentId])
+  @@map("vacation_assignments")
+}
+
+model SitePolicy {
+  id        String @id
+  companyId String @map("company_id")
+  siteId    String @map("site_id")
+  payload   Json   @default("{}")
+
+  @@unique([companyId, siteId])
+  @@map("site_policies")
+}
+
+model PostPolicy {
+  id        String @id
+  companyId String @map("company_id")
+  postId    String @map("post_id")
+  payload   Json   @default("{}")
+  post      SecurityPost @relation(fields: [companyId, postId], references: [companyId, id])
+
+  @@unique([companyId, postId])
+  @@map("post_policies")
+}
+
+model ServiceSession {
+  id          String    @id
+  companyId   String    @map("company_id")
+  agentId     String    @map("agent_id")
+  vacationId  String?   @map("vacation_id")
+  status      String
+  capturedAt  DateTime? @map("captured_at")
+  receivedAt  DateTime  @default(now()) @map("received_at")
+  openedAt    DateTime  @default(now()) @map("opened_at")
+  closedAt    DateTime? @map("closed_at")
+  pauses      ServicePause[]
+  proofs      ServiceProof[]
+  corrections ServiceCorrection[]
+
+  @@unique([companyId, id])
+  @@index([companyId, agentId])
+  @@map("service_sessions")
+}
+
+model ServicePause {
+  id         String    @id
+  companyId  String    @map("company_id")
+  sessionId  String    @map("session_id")
+  startedAt  DateTime  @default(now()) @map("started_at")
+  endedAt    DateTime? @map("ended_at")
+  session    ServiceSession @relation(fields: [companyId, sessionId], references: [companyId, id])
+
+  @@index([companyId, sessionId])
+  @@map("service_pauses")
+}
+
+model ServiceProof {
+  id         String   @id
+  companyId  String   @map("company_id")
+  sessionId  String   @map("session_id")
+  kind       String
+  capturedAt DateTime @map("captured_at")
+  receivedAt DateTime @default(now()) @map("received_at")
+  payload    Json     @default("{}")
+  session    ServiceSession @relation(fields: [companyId, sessionId], references: [companyId, id])
+
+  @@index([companyId, sessionId])
+  @@map("service_proofs")
+}
+
+model ServiceCorrection {
+  id         String   @id
+  companyId  String   @map("company_id")
+  sessionId  String?  @map("session_id")
+  targetType String   @map("target_type")
+  targetId   String   @map("target_id")
+  authorId   String   @map("author_id")
+  reason     String
+  createdAt  DateTime @default(now()) @map("created_at")
+  session    ServiceSession? @relation(fields: [companyId, sessionId], references: [companyId, id])
+
+  @@index([companyId, targetType, targetId])
+  @@map("service_corrections")
+}
+
+model AuditEvent {
+  id         String   @id
+  companyId  String   @map("company_id")
+  actorId    String?  @map("actor_id")
+  actorEmail String?  @map("actor_email")
+  action     String
+  targetType String   @map("target_type")
+  targetId   String?  @map("target_id")
+  reason     String?
+  before     Json?
+  after      Json?
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([companyId, createdAt])
+  @@map("audit_events")
+}
+
+model HistoricalIssue {
+  id        String   @id
+  companyId String?  @map("company_id")
+  entity    String
+  entityId  String   @map("entity_id")
+  reason    String
+  status    String   @default("quarantine")
+  details   Json     @default("{}")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([entity, entityId, reason])
+  @@index([status])
+  @@map("historical_issues")
 }

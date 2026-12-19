@@ -42,9 +42,16 @@ export default function MainCourantePage() {
 
   const agentsMap = useMemo(() => Object.fromEntries(agents.map(a => [a.id, a])), [agents]);
 
-  const deleteMut = useMutation({
-    mutationFn: (id) => base44.entities.MainCourante.delete(id),
+  const correctMut = useMutation({
+    mutationFn: ({ id, motif }) => base44.entities.MainCourante.create({
+      correction_of: id,
+      motif,
+      content: `Correction de l'événement ${id}`,
+      event_type: 'correction',
+      category: 'correction',
+    }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['main_courante'] }),
+    onError: (err) => toast.error(err?.message || 'Correction impossible'),
   });
 
   // Fusion entrées manuelles (persistées) + événements auto (synthétisés)
@@ -120,7 +127,15 @@ export default function MainCourantePage() {
       </Card>
 
       {/* Table */}
-      <MainCouranteTable entries={filtered} agentsMap={agentsMap} onDelete={(id) => deleteMut.mutate(id)} />
+      <MainCouranteTable
+        entries={filtered}
+        agentsMap={agentsMap}
+        onCorrect={(id) => {
+          const motif = window.prompt('Motif de la correction');
+          if (!motif || !motif.trim()) return;
+          correctMut.mutate({ id, motif: motif.trim() });
+        }}
+      />
 
       {/* Form dialog */}
       <MainCouranteFormDialog open={showForm} onOpenChange={setShowForm} sites={sites} agents={agents} />

@@ -1,5 +1,11 @@
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1']);
-const ALLOWED_DBS = new Set(['phoenix_lot0', 'phoenix_lot0_restore', 'phoenix_test']);
+const ALLOWED_DBS = new Set([
+  'phoenix_lot0',
+  'phoenix_lot0_restore',
+  'phoenix_lot1',
+  'phoenix_lot1_from_lot0',
+  'phoenix_test',
+]);
 
 export function parseDatabaseUrl(url = process.env.DATABASE_URL) {
   if (!url) {

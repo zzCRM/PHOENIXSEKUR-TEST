@@ -16,6 +16,8 @@ import { buildScope, canRead, canWrite, findAgentFiche, presentRecord } from '..
 import { ROLES_KIND } from '../../../shared/rolePermissions.js';
 import { IntegrityError } from '../../../shared/pointeaux.js';
 import { beforeWrite, findDuplicateByClientEventId } from '../lib/integrity.js';
+import { writeAuditEvent } from '../lib/auditEvent.js';
+import { randomUUID } from 'node:crypto';
 
 const router = Router();
 
@@ -68,21 +70,44 @@ function sendError(res, err, label) {
   return res.status(500).json({ error: err.message });
 }
 
-async function recordAudit(req, action, entity, entityId, companyId) {
-  try {
-    await prisma.auditLog.create({
-      data: {
-        companyId: companyId || req.user?.companyId || 'unknown',
-        userId: req.user?.sub || null,
-        email: req.user?.email || null,
-        action,
-        entity,
-        entityId: entityId || null,
-      },
+async function recordAudit(tx, req, action, entity, entityId, companyId, extra = {}) {
+  await tx.auditLog.create({
+    data: {
+      companyId: companyId || req.user?.companyId || 'unknown',
+      userId: req.user?.sub || null,
+      email: req.user?.email || null,
+      action,
+      entity,
+      entityId: entityId || null,
+    },
+  });
+  await writeAuditEvent(tx, {
+    companyId: companyId || req.user?.companyId || 'unknown',
+    actorId: req.user?.sub || null,
+    actorEmail: req.user?.email || null,
+    action,
+    targetType: entity,
+    targetId: entityId || null,
+    reason: extra.reason || null,
+    before: extra.before,
+    after: extra.after,
+  });
+}
+
+async function logSuperadminAccess(req, action, entity, entityId, companyId) {
+  if (!isSuperAdmin(req.user)) return;
+  await prisma.$transaction(async (tx) => {
+    await recordAudit(tx, req, action, entity, entityId, companyId || req.user.companyId, {
+      reason: 'acces_support_superadmin',
     });
-  } catch {
-    // Migration non appliquée : l'opération métier n'est pas bloquée.
+  });
+}
+
+function auditActionFor(entityName, record, fallback) {
+  if (entityName === 'CompanySettings' && (record?.kind === 'roles_acces' || String(record?.id || '').startsWith('roles-acces-'))) {
+    return 'permission_change';
   }
+  return fallback;
 }
 
 router.get('/:entityName', async (req, res) => {
@@ -134,6 +159,9 @@ router.get('/:entityName', async (req, res) => {
     records = records
       .filter((record) => canRead(req.user, entityName, record, scope))
       .map((record) => presentRecord(req.user, entityName, record));
+    if (isSuperAdmin(req.user) && (entityName === 'Geolocation' || entityName === 'FicheDePaie' || entityName === 'Agent')) {
+      await logSuperadminAccess(req, 'sensitive_read', entityName, null, companyId);
+    }
 
     const skipN = skip ? parseInt(skip, 10) : 0;
     const takeN = limit ? parseInt(limit, 10) : undefined;
@@ -156,6 +184,9 @@ router.get('/:entityName/:id', async (req, res) => {
     const scope = await scopeFor(req);
     if (!row || !assertCanAccessRow(req, row) || !canRead(req.user, entityName, record, scope)) {
       return res.status(404).json({ error: 'Not found' });
+    }
+    if (isSuperAdmin(req.user) && (entityName === 'Geolocation' || entityName === 'FicheDePaie' || entityName === 'Agent')) {
+      await logSuperadminAccess(req, 'sensitive_read', entityName, id, row.companyId);
     }
     res.json(presentRecord(req.user, entityName, record));
   } catch (err) {
@@ -193,8 +224,23 @@ router.post('/:entityName', async (req, res) => {
       return res.status(400).json({ error: 'Société requise' });
     }
 
-    const preview = { ...parsed.data, id, company_id: companyId };
     const scope = await scopeFor(req);
+    if (entityName === 'MainCourante' && parsed.data?.correction_of) {
+      const original = await delegate.findUnique({ where: { id: String(parsed.data.correction_of) } });
+      if (!original || original.companyId !== companyId) {
+        return res.status(404).json({ error: 'Événement original introuvable' });
+      }
+      const originalRecord = toApiRecord(original);
+      parsed.data.site_id = parsed.data.site_id || originalRecord.site_id;
+      parsed.data.agent_id = parsed.data.agent_id || originalRecord.agent_id;
+      if (req.user.role === 'agent' || req.user.role === 'user' || req.user.role === 'collaborateur') {
+        const ownIds = new Set([req.user.sub, scope.ficheAgent?.id].filter(Boolean));
+        if (!ownIds.has(originalRecord.agent_id) && original.createdById !== req.user.sub) {
+          return res.status(403).json({ error: 'Un agent ne corrige pas l’événement d’un collègue' });
+        }
+      }
+    }
+    const preview = { ...parsed.data, id, company_id: companyId };
     if (!canWrite(req.user, entityName, preview, 'create', scope)) {
       return res.status(403).json({ error: 'Accès refusé' });
     }
@@ -214,18 +260,36 @@ router.post('/:entityName', async (req, res) => {
         previous: null,
       });
 
-      const created = await delegate.create({
-        data: {
-          id,
-          companyId,
-          ...(guard.columns || {}),
-          data: { ...(guard.data || parsed.data), company_id: companyId },
-          createdById: parsed.createdById || req.user?.sub,
-          createdBy: parsed.createdBy,
-          isSample: parsed.isSample,
-        },
+      const created = await prisma.$transaction(async (tx) => {
+        const row = await tx[ENTITY_MODELS[entityName]].create({
+          data: {
+            id,
+            companyId,
+            ...(guard.columns || {}),
+            data: { ...(guard.data || parsed.data), company_id: companyId },
+            createdById: parsed.createdById || req.user?.sub,
+            createdBy: parsed.createdBy,
+            isSample: parsed.isSample,
+          },
+        });
+        if (entityName === 'MainCourante' && parsed.data?.correction_of) {
+          await tx.serviceCorrection.create({
+            data: {
+              id: randomUUID(),
+              companyId,
+              targetType: 'MainCourante',
+              targetId: String(parsed.data.correction_of),
+              authorId: req.user?.sub || 'unknown',
+              reason: String(parsed.data.motif || parsed.data.reason),
+            },
+          });
+        }
+        await recordAudit(tx, req, parsed.data?.correction_of ? 'correction' : auditActionFor(entityName, toApiRecord(row), 'create'), entityName, row.id, companyId, {
+          reason: parsed.data?.motif || parsed.data?.reason || null,
+          after: toApiRecord(row),
+        });
+        return row;
       });
-      await recordAudit(req, 'create', entityName, created.id, companyId);
       return { status: 201, row: created };
     });
     res.status(outcome.status).json(toApiRecord(outcome.row));
@@ -237,6 +301,9 @@ router.post('/:entityName', async (req, res) => {
 router.put('/:entityName/:id', async (req, res) => {
   try {
     const { entityName, id } = req.params;
+    if (entityName === 'MainCourante') {
+      return res.status(403).json({ error: 'Un événement de main courante ne se modifie pas. Ajoutez une correction.' });
+    }
     const delegate = getEntityDelegate(entityName);
     const parsed = splitIncomingRecord({ ...req.body, id });
 
@@ -269,19 +336,24 @@ router.put('/:entityName/:id', async (req, res) => {
       previous: existing,
     });
 
-    const row = await delegate.update({
-      where: { id },
-      data: {
-        companyId: nextCompanyId,
-        ...(guard.columns || {}),
-        data: { ...(guard.data || mergedData), company_id: nextCompanyId },
-        createdById: parsed.createdById ?? existing.createdById,
-        createdBy: parsed.createdBy ?? existing.createdBy,
-        isSample: parsed.isSample ?? existing.isSample,
-      },
+    const row = await prisma.$transaction(async (tx) => {
+      const updated = await tx[ENTITY_MODELS[entityName]].update({
+        where: { id },
+        data: {
+          companyId: nextCompanyId,
+          ...(guard.columns || {}),
+          data: { ...(guard.data || mergedData), company_id: nextCompanyId },
+          createdById: parsed.createdById ?? existing.createdById,
+          createdBy: parsed.createdBy ?? existing.createdBy,
+          isSample: parsed.isSample ?? existing.isSample,
+        },
+      });
+      await recordAudit(tx, req, auditActionFor(entityName, toApiRecord(updated), 'update'), entityName, updated.id, nextCompanyId, {
+        before: toApiRecord(existing),
+        after: toApiRecord(updated),
+      });
+      return updated;
     });
-
-    await recordAudit(req, 'update', entityName, row.id, nextCompanyId);
     res.json(toApiRecord(row));
   } catch (err) {
     sendError(res, err, 'Entity update error:');
@@ -291,6 +363,9 @@ router.put('/:entityName/:id', async (req, res) => {
 router.delete('/:entityName/:id', async (req, res) => {
   try {
     const { entityName, id } = req.params;
+    if (entityName === 'MainCourante') {
+      return res.status(403).json({ error: 'Une ligne de main courante ne se supprime pas. Ajoutez une correction.' });
+    }
     const delegate = getEntityDelegate(entityName);
     const existing = await delegate.findUnique({ where: { id } });
     const scope = await scopeFor(req);
@@ -309,8 +384,12 @@ router.delete('/:entityName/:id', async (req, res) => {
       incoming: {},
       previous: existing,
     });
-    await delegate.delete({ where: { id } });
-    await recordAudit(req, 'delete', entityName, id, existing.companyId);
+    await prisma.$transaction(async (tx) => {
+      await tx[ENTITY_MODELS[entityName]].delete({ where: { id } });
+      await recordAudit(tx, req, 'delete', entityName, id, existing.companyId, {
+        before: record,
+      });
+    });
     res.json({ success: true });
   } catch (err) {
     sendError(res, err, 'Entity delete error:');
