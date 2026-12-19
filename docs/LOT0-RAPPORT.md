@@ -13,7 +13,7 @@ Ce rapport ne constitue pas une autorisation de déploiement.
 
 ## 3. Commit final
 
-Voir le commit de la branche après publication. Le hash exact est celui du dernier commit poussé sur `cursor/lot0-securisation-0ef1`.
+Le commit de code du lot est `f4ae936891d8f7d74feb6168f534c3f1929f84fa`. Le commit final de la branche est le HEAD publié de `cursor/lot0-securisation-0ef1`, y compris cette mise à jour du rapport.
 
 ## 4. Fichiers créés et modifiés
 
