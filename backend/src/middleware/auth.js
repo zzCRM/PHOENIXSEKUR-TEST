@@ -1,7 +1,6 @@
 import jwt from 'jsonwebtoken';
 import { getTokenFromRequest } from '../lib/auth-cookie.js';
-
-const JWT_SECRET = process.env.JWT_SECRET || 'dev-secret-change-me';
+import { getJwtSecret } from '../lib/runtimeConfig.js';
 
 export function signToken(user) {
   return jwt.sign(
@@ -11,7 +10,7 @@ export function signToken(user) {
       role: user.role,
       companyId: user.companyId,
     },
-    JWT_SECRET,
+    getJwtSecret(),
     { expiresIn: '7d' }
   );
 }
@@ -25,7 +24,7 @@ export function authMiddleware(req, res, next) {
   }
 
   try {
-    req.user = jwt.verify(token, JWT_SECRET);
+    req.user = jwt.verify(token, getJwtSecret());
   } catch {
     req.user = null;
   }

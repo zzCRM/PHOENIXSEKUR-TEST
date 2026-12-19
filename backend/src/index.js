@@ -1,8 +1,6 @@
 import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
-import { join, dirname } from 'path';
-import { fileURLToPath } from 'url';
 import authRoutes from './routes/auth.js';
 import entityRoutes from './routes/entities.js';
 import fileRoutes from './routes/files.js';
@@ -14,10 +12,12 @@ import ptiRoutes from './routes/pti.js';
 import { authMiddleware } from './middleware/auth.js';
 import { startReportScheduler } from './lib/report-scheduler.js';
 import { getSmtpStatus } from './lib/email.js';
+import { assertRuntimeConfig } from './lib/runtimeConfig.js';
+import { serveUpload } from './routes/files.js';
 
 dotenv.config();
+assertRuntimeConfig();
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
 const app = express();
 const PORT = process.env.PORT || 3001;
 
@@ -45,11 +45,11 @@ app.use(cors({
 app.use(express.json({ limit: '10mb' }));
 app.use(authMiddleware);
 
-// Fichiers uploadés (logos, photos, documents)
+// Fichiers uploadés : plus de service statique. Chaque lecture contrôle la société et les droits.
 app.use('/uploads', (req, res, next) => {
   if (!req.user) return res.status(401).json({ error: 'Authentication required' });
-  next();
-}, express.static(join(__dirname, '../uploads')));
+  Promise.resolve(serveUpload(req, res)).catch(next);
+});
 
 app.get('/health', (_req, res) => {
   res.json({ status: 'ok', service: 'phoenixsekur-api', version: '1.1.0' });

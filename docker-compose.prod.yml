@@ -27,6 +27,8 @@ services:
     environment:
       DATABASE_URL: postgresql://phoenix:${POSTGRES_PASSWORD}@postgres:5432/phoenixsekur
       JWT_SECRET: ${JWT_SECRET}
+      NODE_ENV: production
+      PHOENIX_ENV: production
       PORT: 3001
       CORS_ORIGIN: https://${DOMAIN}
       GOOGLE_MAPS_API_KEY: ${GOOGLE_MAPS_API_KEY:-}
