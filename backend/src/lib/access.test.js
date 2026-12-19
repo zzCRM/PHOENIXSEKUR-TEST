@@ -119,6 +119,41 @@ test('la matrice des rôles ne se modifie pas hors administrateur', () => {
   assert.equal(canWrite(adminA, 'CompanySettings', row, 'update', scope(adminA)), true);
 });
 
+test('un agent ou un superviseur sans fiche métier n’a aucun droit implicite', () => {
+  const mission = { id: 'm-a', company_id: 'co-a', agent_id: 'fiche-a', site_id: 'site-a' };
+  const empty = { ficheAgent: null, ficheClient: null, siteIds: new Set(), roles: [] };
+  assert.equal(canRead(agentA, 'Mission', mission, empty), false);
+  assert.equal(canRead(supervisorA, 'Mission', mission, empty), false);
+  assert.equal(canWrite(agentA, 'MainCourante', { id: 'mc', company_id: 'co-a', site_id: 'site-a' }, 'create', empty), false);
+  assert.equal(canWrite(supervisorA, 'Site', sites[0], 'update', empty), false);
+});
+
+test('un superviseur sans droit GPS ou RH explicite ne lit pas ces données', () => {
+  const fiche = { id: 'fiche-s', email: 'sup-a@exemple.test', company_id: 'co-a', role_ids: ['role-1'] };
+  const role = { id: 'role-1', status: 'actif', perimetre: 'entreprise', grants: { 'planning.consulter': true } };
+  const scoped = { ficheAgent: fiche, ficheClient: null, siteIds: new Set(['site-a']), roles: [role] };
+  const gps = { id: 'geo-1', company_id: 'co-a', agent_id: 'fiche-a' };
+  const pay = { id: 'pay-1', company_id: 'co-a', agent_id: 'fiche-a' };
+  const agent = { id: 'fiche-a', company_id: 'co-a', email: 'agent-a@exemple.test' };
+  assert.equal(canRead(supervisorA, 'Geolocation', gps, scoped), false);
+  assert.equal(canRead(supervisorA, 'FicheDePaie', pay, scoped), false);
+  assert.equal(canRead(supervisorA, 'Agent', agent, scoped), false);
+  const granted = {
+    ...scoped,
+    roles: [{ ...role, grants: { 'planning.consulter': true, 'gps.consulter': true, 'prepaie.consulter': true, 'rh.consulter': true, 'collaborateurs.consulter': true } }],
+  };
+  assert.equal(canRead(supervisorA, 'Geolocation', gps, granted), true);
+  assert.equal(canRead(supervisorA, 'FicheDePaie', pay, granted), true);
+  assert.equal(canRead(supervisorA, 'Agent', agent, granted), true);
+});
+
+test('la lecture d’une main courante n’autorise pas sa modification', () => {
+  const entry = { id: 'mc-a', company_id: 'co-a', site_id: 'site-a', agent_id: 'fiche-a' };
+  assert.equal(canRead(agentA, 'MainCourante', entry, scope(agentA)), true);
+  assert.equal(canWrite(agentA, 'MainCourante', entry, 'update', scope(agentA)), false);
+  assert.equal(canWrite(adminA, 'MainCourante', entry, 'delete', scope(adminA)), false);
+});
+
 test('le paramétrage PTI est réservé à l’administrateur de la société', () => {
   const pti = { id: 'pti-config-co-a', company_id: 'co-a', kind: 'pti_config' };
   const other = { id: 'pti-config-co-b', company_id: 'co-b', kind: 'pti_config' };
@@ -127,7 +162,7 @@ test('le paramétrage PTI est réservé à l’administrateur de la société', 
   assert.equal(canRead(clientA, 'CompanySettings', pti, scope(clientA)), false);
   assert.equal(canRead(agentA, 'CompanySettings', settings, scope(agentA)), true);
   assert.equal(canRead(adminA, 'CompanySettings', pti, scope(adminA)), true);
-  assert.equal(canRead(supervisorA, 'CompanySettings', pti, scope(supervisorA)), true);
+  assert.equal(canRead(supervisorA, 'CompanySettings', pti, scope(supervisorA)), false);
   assert.equal(canRead(adminA, 'CompanySettings', other, scope(adminA)), false);
   assert.equal(canWrite(adminA, 'CompanySettings', pti, 'update', scope(adminA)), true);
   assert.equal(canWrite(supervisorA, 'CompanySettings', pti, 'update', scope(supervisorA)), false);

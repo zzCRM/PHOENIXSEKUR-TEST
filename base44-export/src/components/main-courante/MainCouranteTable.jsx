@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { MapPin, Trash2, Sparkles, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react';
+import { MapPin, Sparkles, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -23,7 +23,7 @@ const fmtDateTime = (date, time) => {
   } catch { return `${date || ''} ${time || ''}`; }
 };
 
-export default function MainCouranteTable({ entries, agentsMap = {}, onDelete }) {
+export default function MainCouranteTable({ entries, agentsMap = {}, onCorrect }) {
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(25);
   const [selected, setSelected] = useState(new Set());
@@ -112,9 +112,9 @@ export default function MainCouranteTable({ entries, agentsMap = {}, onDelete })
                   </td>
                   <td className="px-3 py-2.5 align-top text-foreground">{e.agent_name || '—'}</td>
                   <td className="px-3 py-2.5 align-top">
-                    {!e.auto && onDelete && (
-                      <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => onDelete(e.id)}>
-                        <Trash2 className="w-3.5 h-3.5 text-destructive" />
+                    {!e.auto && onCorrect && !e.correction_of && (
+                      <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => onCorrect(e.id)}>
+                        Corriger
                       </Button>
                     )}
                   </td>

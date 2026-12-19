@@ -61,6 +61,30 @@ export async function beforeWrite({ entityName, operation, companyId, id, incomi
   const previousData = previous && typeof previous.data === 'object' ? { ...previous.data } : null;
   const next = { ...(previousData || {}), ...incoming };
 
+  if (entityName === 'Mission' && operation !== 'delete') {
+    const ids = [...new Set([next.agent_id, ...(Array.isArray(next.agent_ids) ? next.agent_ids : [])].filter(Boolean).map(String))];
+    for (const agentId of ids) {
+      const agent = await prisma.agent.findUnique({ where: { id: agentId } });
+      if (!agent || agent.companyId !== companyId) {
+        throw new IntegrityError('agent_inconnu', 'Affectation refusée : agent inexistant dans cette société.', 400);
+      }
+    }
+    if (next.site_id) {
+      const site = await loadSite(companyId, next.site_id);
+      if (!site) throw new IntegrityError('site_inconnu', 'Site inexistant dans cette société.', 400);
+    }
+  }
+
+  if (entityName === 'MainCourante' && operation === 'create' && next.correction_of) {
+    if (!next.motif && !next.reason) {
+      throw new IntegrityError('motif_requis', 'Une correction exige un motif.', 400);
+    }
+    const original = await getEntityDelegate('MainCourante').findUnique({ where: { id: String(next.correction_of) } });
+    if (!original || original.companyId !== companyId) {
+      throw new IntegrityError('original_introuvable', 'Événement original introuvable.', 404);
+    }
+  }
+
   if (entityName === 'Pointeau') {
     if (operation === 'delete') {
       const rondes = await rondesUsingPointeau(companyId, id);

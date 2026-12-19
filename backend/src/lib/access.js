@@ -1,4 +1,4 @@
-import { blockedByPermissions, outsidePerimetre } from '../../../shared/rolePermissions.js';
+import { blockedByPermissions, outsidePerimetre, resolveEffective } from '../../../shared/rolePermissions.js';
 
 const STAFF = new Set(['admin', 'supervisor']);
 const AGENT_ROLES = new Set(['agent', 'user', 'collaborateur']);
@@ -99,11 +99,35 @@ export function isRolesConfigRecord(entity, record) {
   return typeof record.id === 'string' && record.id.startsWith('roles-acces-');
 }
 
+function hasExplicitGrant(scope, key) {
+  const fiche = scope?.ficheAgent;
+  const roleIds = Array.isArray(fiche?.role_ids) ? fiche.role_ids : [];
+  if (!fiche || !roleIds.length) return false;
+  return resolveEffective(fiche, scope.roles || []).grants[key] === true;
+}
+
+function sensitiveReadAllowed(user, entity, scope) {
+  if (isSuperAdminRole(user) || user.role === 'admin') return true;
+  if (entity === 'Geolocation') {
+    if (isAgentRole(user)) return true;
+    return user.role === 'supervisor' && hasExplicitGrant(scope, 'gps.consulter');
+  }
+  if (entity === 'FicheDePaie' || entity === 'Agent') {
+    if (isAgentRole(user)) return true;
+    if (user.role === 'supervisor') return hasExplicitGrant(scope, entity === 'FicheDePaie' ? 'prepaie.consulter' : 'rh.consulter') || hasExplicitGrant(scope, 'collaborateurs.consulter');
+    return true;
+  }
+  return true;
+}
+
 export function canRead(user, entity, record, scope = { siteIds: new Set() }) {
   if (!user || !record) return false;
   if (!isSuperAdminRole(user) && record.company_id !== user.companyId) return false;
+  if (isAgentRole(user) && !scope.ficheAgent) return false;
+  if (user.role === 'supervisor' && !scope.ficheAgent) return false;
   if (isRolesConfigRecord(entity, record) && user.role !== 'admin' && !isSuperAdminRole(user) && user.role !== 'supervisor') return false;
   if (blockedByPermissions(user, entity, 'read', scope) || outsidePerimetre(user, record, scope)) return false;
+  if (!sensitiveReadAllowed(user, entity, scope)) return false;
   if (isSuperAdminRole(user) || user.role === 'admin' || user.role === 'supervisor') return true;
   if (isAgentRole(user)) {
     if (entity === 'Agent') return record.id === scope.ficheAgent?.id;
@@ -144,7 +168,10 @@ export function canWrite(user, entity, record, operation, scope = { siteIds: new
   if (!canRead(user, entity, record, scope) && operation === 'create') {
     if (!user || (!isSuperAdminRole(user) && record.company_id !== user.companyId)) return false;
   } else if (!user) return false;
+  if (isAgentRole(user) && !scope.ficheAgent) return false;
+  if (user.role === 'supervisor' && !scope.ficheAgent) return false;
   if (!isSuperAdminRole(user) && record.company_id !== user.companyId) return false;
+  if (entity === 'MainCourante' && (operation === 'update' || operation === 'delete')) return false;
   if (isPtiConfigRecord(entity, record) && user.role !== 'admin' && !isSuperAdminRole(user)) return false;
   if (isRolesConfigRecord(entity, record) && user.role !== 'admin' && !isSuperAdminRole(user)) return false;
   if (blockedByPermissions(user, entity, operation, scope) || outsidePerimetre(user, record, scope)) return false;
@@ -152,6 +179,9 @@ export function canWrite(user, entity, record, operation, scope = { siteIds: new
   if (user.role === 'supervisor') return operation !== 'delete' && entity !== 'Invoice' && entity !== 'FicheDePaie' && entity !== 'User';
   if (isAgentRole(user)) {
     if (operation === 'delete') return false;
+    if (entity === 'MainCourante') {
+      return operation === 'create' && canRead(user, entity, record, scope);
+    }
     if (entity === 'Alerte') {
       return operation === 'create' && ownAgent(record, user, scope) && (!record.site_id || scope.siteIds.has(record.site_id));
     }
