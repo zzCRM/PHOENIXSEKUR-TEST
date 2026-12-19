@@ -12,11 +12,26 @@ if (!existsSync(UPLOAD_DIR)) {
   mkdirSync(UPLOAD_DIR, { recursive: true });
 }
 
+const ALLOWED_EXT = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.pdf', '.txt', '.csv']);
+
+function companyFolder(req) {
+  const companyId = String(req.user?.companyId || '').trim();
+  if (!companyId || !/^[A-Za-z0-9._-]+$/.test(companyId)) return null;
+  const dir = join(UPLOAD_DIR, companyId);
+  if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
 const storage = multer.diskStorage({
-  destination: (_req, _file, cb) => cb(null, UPLOAD_DIR),
+  destination: (req, _file, cb) => {
+    const dir = companyFolder(req);
+    if (!dir) return cb(new Error('Société requise pour déposer un fichier'));
+    cb(null, dir);
+  },
   filename: (_req, file, cb) => {
-    const ext = extname(file.originalname) || '.bin';
-    cb(null, `${Date.now()}-${randomBytes(8).toString('hex')}${ext}`);
+    const ext = (extname(file.originalname) || '').toLowerCase();
+    const safeExt = ALLOWED_EXT.has(ext) ? ext : '.bin';
+    cb(null, `${Date.now()}-${randomBytes(8).toString('hex')}${safeExt}`);
   },
 });
 

@@ -1,2 +1,4 @@
 .env.production
 Caddyfile
+tmp/
+backend/uploads/

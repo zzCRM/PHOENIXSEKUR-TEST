@@ -456,3 +456,18 @@ model AuditLog {
   @@index([companyId])
   @@map("audit_logs")
 }
+
+model StoredFile {
+  id           String   @id
+  companyId    String?  @map("company_id")
+  storageKey   String   @unique @map("storage_key")
+  originalName String?  @map("original_name")
+  mime         String?
+  sizeBytes    Int?     @map("size_bytes")
+  uploadedById String?  @map("uploaded_by_id")
+  ownerStatus  String   @default("owned") @map("owner_status")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@index([companyId])
+  @@map("stored_files")
+}
