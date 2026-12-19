@@ -13,7 +13,7 @@ Ce rapport n’autorise aucun déploiement.
 
 ## 2. Commit final
 
-Le commit final est le HEAD publié de `cursor/lot1-fondation-relationnelle-0ef1`.
+Le commit de code du lot est `f9f809ee38c8177cdab7d23bce306e17a68b84e5`. Le commit final de la branche est le HEAD publié de `cursor/lot1-fondation-relationnelle-0ef1`, y compris cette mise à jour du rapport.
 
 ## 3. Fichiers modifiés
 
