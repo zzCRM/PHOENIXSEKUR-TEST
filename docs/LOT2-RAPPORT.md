@@ -13,7 +13,7 @@ Ce rapport n’autorise aucun déploiement.
 
 ## 2. Commit final
 
-Le commit de code du lot est le HEAD publié de `cursor/lot2-moteur-prise-service-0ef1`. Le rapport est mis à jour dans ce même lot.
+Le commit de code du lot est `ecd3792dcadfafc6455d3a985c6df23f3b9293e1`. Le commit final de la branche est le HEAD publié de `cursor/lot2-moteur-prise-service-0ef1`, y compris cette mise à jour du rapport.
 
 ## 3. Fichiers modifiés
 
