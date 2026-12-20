@@ -542,10 +542,11 @@ model Qualification {
 }
 
 model AgentQualification {
-  id               String @id
-  companyId        String @map("company_id")
-  agentId          String @map("agent_id")
-  qualificationId  String @map("qualification_id")
+  id               String    @id
+  companyId        String    @map("company_id")
+  agentId          String    @map("agent_id")
+  qualificationId  String    @map("qualification_id")
+  expiresAt        DateTime? @map("expires_at")
 
   @@unique([companyId, agentId, qualificationId])
   @@index([companyId])
@@ -603,22 +604,44 @@ model PostPolicy {
 }
 
 model ServiceSession {
-  id          String    @id
-  companyId   String    @map("company_id")
-  agentId     String    @map("agent_id")
-  vacationId  String?   @map("vacation_id")
-  status      String
-  capturedAt  DateTime? @map("captured_at")
-  receivedAt  DateTime  @default(now()) @map("received_at")
-  openedAt    DateTime  @default(now()) @map("opened_at")
-  closedAt    DateTime? @map("closed_at")
-  pauses      ServicePause[]
-  proofs      ServiceProof[]
-  corrections ServiceCorrection[]
+  id              String    @id
+  companyId       String    @map("company_id")
+  agentId         String    @map("agent_id")
+  vacationId      String?   @map("vacation_id")
+  siteId          String?   @map("site_id")
+  postId          String?   @map("post_id")
+  agencyId        String?   @map("agency_id")
+  missionId       String?   @map("mission_id")
+  actorUserId     String?   @map("actor_user_id")
+  status          String
+  policySnapshot  Json      @default("{}") @map("policy_snapshot")
+  policyVersion   String?   @map("policy_version")
+  refusalReason   String?   @map("refusal_reason")
+  capturedAt      DateTime? @map("captured_at")
+  receivedAt      DateTime  @default(now()) @map("received_at")
+  openedAt        DateTime  @default(now()) @map("opened_at")
+  closedAt        DateTime? @map("closed_at")
+  pauses          ServicePause[]
+  proofs          ServiceProof[]
+  corrections     ServiceCorrection[]
 
   @@unique([companyId, id])
   @@index([companyId, agentId])
   @@map("service_sessions")
+}
+
+model ClockingIdempotency {
+  id              String   @id
+  companyId       String   @map("company_id")
+  actorId         String   @map("actor_id")
+  operation       String
+  idempotencyKey  String   @map("idempotency_key")
+  sessionId       String?  @map("session_id")
+  response        Json     @default("{}")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  @@unique([companyId, actorId, operation, idempotencyKey])
+  @@map("clocking_idempotency")
 }
 
 model ServicePause {
