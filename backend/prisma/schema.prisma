@@ -19,6 +19,7 @@ model User {
   lastName      String?  @map("last_name")
   isActive      Boolean  @default(true) @map("is_active")
   suspendReason String?  @map("suspend_reason")
+  tokenVersion  Int      @default(0) @map("token_version")
   createdAt     DateTime @default(now()) @map("created_at")
   updatedAt     DateTime @updatedAt @map("updated_at")
 
@@ -1147,4 +1148,65 @@ model RoundIdempotency {
 
   @@unique([companyId, actorId, operation, idempotencyKey])
   @@map("round_idempotency")
+}
+
+model MobileSession {
+  id         String    @id
+  companyId  String    @map("company_id")
+  userId     String    @map("user_id")
+  deviceId   String?   @map("device_id")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  expiresAt  DateTime  @map("expires_at")
+  revokedAt  DateTime? @map("revoked_at")
+  lastSeenAt DateTime  @default(now()) @map("last_seen_at")
+
+  @@index([companyId, userId])
+  @@index([userId, revokedAt])
+  @@map("mobile_sessions")
+}
+
+model MobileDevice {
+  id         String    @id
+  companyId  String    @map("company_id")
+  userId     String    @map("user_id")
+  platform   String
+  label      String?
+  createdAt  DateTime  @default(now()) @map("created_at")
+  revokedAt  DateTime? @map("revoked_at")
+  lastSeenAt DateTime  @default(now()) @map("last_seen_at")
+
+  @@index([companyId, userId])
+  @@map("mobile_devices")
+}
+
+model PushRegistration {
+  id         String    @id
+  companyId  String    @map("company_id")
+  userId     String    @map("user_id")
+  deviceId   String    @map("device_id")
+  platform   String
+  tokenHash  String    @map("token_hash")
+  tokenHint  String?   @map("token_hint")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  revokedAt  DateTime? @map("revoked_at")
+
+  @@unique([companyId, deviceId, tokenHash])
+  @@index([companyId, userId])
+  @@map("push_registrations")
+}
+
+model PushReceipt {
+  id             String    @id
+  companyId      String    @map("company_id")
+  userId         String    @map("user_id")
+  registrationId String    @map("registration_id")
+  kind           String
+  payload        Json      @default("{}")
+  sentAt         DateTime? @map("sent_at")
+  receivedAt     DateTime? @map("received_at")
+  consultedAt    DateTime? @map("consulted_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  @@index([companyId, userId, createdAt])
+  @@map("push_receipts")
 }

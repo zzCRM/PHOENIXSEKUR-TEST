@@ -247,8 +247,14 @@ router.get('/session', async (req, res) => {
   }
 });
 
-router.post('/logout', (_req, res) => {
+router.post('/logout', async (req, res) => {
   clearAuthCookie(res);
+  if (req.user?.sid) {
+    await prisma.mobileSession.updateMany({
+      where: { id: req.user.sid, userId: req.user.sub, revokedAt: null },
+      data: { revokedAt: new Date() },
+    }).catch(() => null);
+  }
   res.json({ success: true });
 });
 

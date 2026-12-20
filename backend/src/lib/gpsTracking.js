@@ -31,6 +31,9 @@ export async function recordGpsPoint(user, sessionId, body = {}) {
   const closed = session.status === 'closed';
   const duringService = session.openedAt && capturedAt >= session.openedAt && (!session.closedAt || capturedAt <= session.closedAt);
 
+  if (policy.gpsTrackingEnabled !== true) {
+    throw new ClockingError('suivi_non_autorise', 'Le suivi GPS n’est pas activé par la politique de ce service.', 403);
+  }
   if (session.status === 'paused' && policy.gpsDuringPause !== true) {
     throw new ClockingError('suivi_pause_interdit', 'Le suivi GPS est suspendu pendant la pause.', 403);
   }
@@ -65,7 +68,8 @@ export async function recordGpsPoint(user, sessionId, body = {}) {
 
   const ageSeconds = (receivedAt.getTime() - capturedAt.getTime()) / 1000;
   const stale = ageSeconds > (policy.gpsStaleSeconds || 180);
-  const status = stale ? 'stale' : (gps.status || 'recorded');
+  const mocked = body.mocked === true || body.mock_location === true;
+  const status = mocked ? 'mocked' : (stale ? 'stale' : (gps.status || 'recorded'));
 
   const point = await prisma.serviceGpsPoint.create({
     data: {
@@ -104,6 +108,8 @@ export async function recordGpsPoint(user, sessionId, body = {}) {
     delayed: point.delayed,
     captured_at: point.capturedAt,
     received_at: point.receivedAt,
+    mocked: point.status === 'mocked',
+    stale: point.status === 'stale',
     exit: point.status === 'outside',
   };
 }

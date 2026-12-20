@@ -35,6 +35,7 @@ jobs:
           cache-dependency-path: |
             backend/package-lock.json
             base44-export/package-lock.json
+            mobile-agent/package-lock.json
       - name: Install backend
         working-directory: backend
         run: npm ci
@@ -43,7 +44,7 @@ jobs:
         run: npx prisma migrate deploy
       - name: Backend syntax
         working-directory: backend
-        run: node --check src/index.js && node --check src/lib/clockingService.js && node --check src/lib/clockingProofs.js && node --check src/lib/geo.js && node --check src/routes/clocking.js && node --check src/lib/logbookService.js && node --check src/lib/roundService.js && node --check src/routes/logbook.js && node --check src/routes/rounds.js
+        run: node --check src/index.js && node --check src/lib/clockingService.js && node --check src/lib/clockingProofs.js && node --check src/lib/geo.js && node --check src/routes/clocking.js && node --check src/lib/logbookService.js && node --check src/lib/roundService.js && node --check src/routes/logbook.js && node --check src/routes/rounds.js && node --check src/lib/mobileService.js && node --check src/routes/mobile.js && node --check src/middleware/auth.js
       - name: Backend tests
         working-directory: backend
         run: node --test --test-concurrency=1 src/lib/*.test.js src/routes/*.test.js src/*.test.js src/startupJwt.test.js
@@ -56,3 +57,7 @@ jobs:
       - name: Frontend build
         working-directory: base44-export
         run: npm run build
+      - name: Mobile agent tests
+        if: hashFiles('mobile-agent/package-lock.json') != ''
+        working-directory: mobile-agent
+        run: npm ci && npm test && npm run build

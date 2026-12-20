@@ -1,0 +1,11 @@
+{
+  "appId": "com.phoenixsekur.agent",
+  "appName": "Phoenix Sekur Agent",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "useLegacyBridge": true
+  }
+}
