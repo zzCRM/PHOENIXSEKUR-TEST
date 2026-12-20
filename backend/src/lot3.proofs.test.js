@@ -268,6 +268,25 @@ test('NFC valide, manuel, autre site et pointeau désactivé', { skip }, async (
   });
   assert.equal(inactive.body.code, 'preuve_nfc_inactif');
   await prisma.pointeau.update({ where: { id: `${companyA}-pt` }, data: { status: 'actif' } });
+
+  const replayOkChallenge = await challenge(tokens.agentA);
+  const replayOk = await api('POST', '/api/clocking/start', {
+    token: tokens.agentA,
+    body: startBody({ nfc_tag_id: '04AABBCC', nfc_source: 'browser_declared', challenge_id: replayOkChallenge.body.challenge_id, nonce: replayOkChallenge.body.nonce }),
+  });
+  assert.equal(replayOk.status, 201);
+  await closeOpen();
+  const nfcReplay = await api('POST', '/api/clocking/start', {
+    token: tokens.agentA,
+    body: startBody({
+      nfc_tag_id: '04AABBCC',
+      nfc_source: 'browser_declared',
+      challenge_id: replayOkChallenge.body.challenge_id,
+      nonce: replayOkChallenge.body.nonce,
+      idempotency_key: randomUUID(),
+    }),
+  });
+  assert.equal(nfcReplay.body.code, 'challenge_rejoue');
 });
 
 test('QR valide, révoqué, expiré, autre site et challenge rejoué', { skip }, async () => {
