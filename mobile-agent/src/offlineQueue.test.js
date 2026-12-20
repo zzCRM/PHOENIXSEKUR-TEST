@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { enqueue, listQueue, markQueue, dueItems, QUEUE_STATES } from './offlineQueue.js';
 
-test('la file distingue local, attente, confirmation et refus', () => {
+test('la file distingue local, attente, confirmation, refus et expiration', () => {
   globalThis.localStorage = {
     store: {},
     getItem(key) { return this.store[key] || null; },
@@ -14,11 +14,11 @@ test('la file distingue local, attente, confirmation et refus', () => {
   assert.equal(listQueue()[0].status, 'en_attente');
   markQueue('evt-1', 'confirme');
   markQueue('evt-2', 'refuse');
-  assert.deepEqual(QUEUE_STATES, ['enregistre_localement', 'en_attente', 'confirme', 'refuse']);
+  assert.deepEqual(QUEUE_STATES, ['enregistre_localement', 'en_attente', 'confirme', 'refuse', 'expire']);
   assert.equal(dueItems().length, 0);
 });
 
-test('une preuve trop ancienne sort de la file locale', () => {
+test('un événement hors connexion expiré reste visible et n’est pas perdu en silence', () => {
   globalThis.localStorage = {
     store: {},
     getItem(key) { return this.store[key] || null; },
@@ -30,5 +30,8 @@ test('une preuve trop ancienne sort de la file locale', () => {
     captured_at: new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString(),
     payload: { description: 'ancienne' },
   });
-  assert.equal(listQueue().length, 0);
+  const items = listQueue();
+  assert.equal(items.length, 1);
+  assert.equal(items[0].status, 'expire');
+  assert.match(items[0].reason, /expiré/);
 });

@@ -73,12 +73,12 @@ export async function resolveLinkedAgent(user) {
   return matches[0];
 }
 
-async function expirePendingSessions(companyId, agentId) {
+export async function expireDuePendingSessions(companyId = null, agentId = null) {
   const now = new Date();
   const expired = await prisma.serviceSession.findMany({
     where: {
-      companyId,
-      agentId,
+      ...(companyId ? { companyId } : {}),
+      ...(agentId ? { agentId } : {}),
       status: { in: ['pending', 'derogation_pending'] },
       pendingExpiresAt: { lte: now },
     },
@@ -91,7 +91,7 @@ async function expirePendingSessions(companyId, agentId) {
       });
       await writeProjection(tx, updated);
       await writeAuditEvent(tx, {
-        companyId,
+        companyId: session.companyId,
         actorId: session.actorUserId,
         action: 'clocking_pending_expired',
         targetType: 'ServiceSession',
@@ -101,6 +101,11 @@ async function expirePendingSessions(companyId, agentId) {
       });
     });
   }
+  return { expired: expired.length };
+}
+
+async function expirePendingSessions(companyId, agentId) {
+  return expireDuePendingSessions(companyId, agentId);
 }
 
 async function loadSite(companyId, siteId) {
@@ -925,6 +930,44 @@ export async function regularizeHistorical(user, priseId, body = {}) {
       after: { priseId: row.id, agent_id: record.agent_id || null },
     });
     return { id: row.id, regularized: true };
+  });
+}
+
+export async function closeServiceAdministratively(user, sessionId, body = {}) {
+  if (!['admin', 'supervisor', 'superadmin'].includes(user.role)) {
+    throw new ClockingError('correction_non_habilitee', 'Clôture administrative réservée à un responsable.', 403);
+  }
+  if (!String(body.reason || '').trim()) throw new ClockingError('motif_requis', 'Une clôture administrative exige un motif.', 400);
+  return transition(user, sessionId, 'admin_close', body, async (tx, session) => {
+    if (session.status === 'closed') return { session };
+    const updated = await tx.serviceSession.update({
+      where: { id: session.id },
+      data: { status: 'closed', closedAt: new Date(), refusalReason: String(body.reason).trim() },
+    });
+    await writeProjection(tx, updated);
+    await tx.serviceCorrection.create({
+      data: {
+        id: randomUUID(),
+        companyId: session.companyId,
+        sessionId: session.id,
+        targetType: 'ServiceSession',
+        targetId: session.id,
+        authorId: user.sub,
+        reason: String(body.reason).trim(),
+      },
+    });
+    await audit(tx, user, 'clocking_admin_close', updated, { result: 'closed', reason: body.reason });
+    await recordAutomaticEvent(tx, user, {
+      sourceKey: `clocking:${session.id}:admin-close`,
+      category: 'correction',
+      description: `Clôture administrative : ${String(body.reason).trim()}`,
+      agentId: session.agentId,
+      siteId: session.siteId,
+      sessionId: session.id,
+      sourceType: 'ServiceSession',
+      sourceId: session.id,
+    });
+    return { session: updated, closed_administratively: true };
   });
 }
 

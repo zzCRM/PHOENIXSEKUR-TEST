@@ -87,6 +87,36 @@ export async function mobileLogin({ email, password, platform, device_label: dev
   };
 }
 
+export async function mobileRefresh(user) {
+  if (!user?.sid) throw new MobileError('session_requise', 'Une session mobile est requise pour le renouvellement.', 401);
+  const session = await prisma.mobileSession.findUnique({ where: { id: user.sid } });
+  if (!session || session.userId !== user.sub || session.revokedAt) {
+    throw new MobileError('session_revoquee', 'Session révoquée.', 401);
+  }
+  if (session.expiresAt <= new Date()) throw new MobileError('session_expiree', 'Session expirée. Reconnectez-vous.', 401);
+  if (session.deviceId) {
+    const device = await prisma.mobileDevice.findUnique({ where: { id: session.deviceId } });
+    if (!device || device.revokedAt) throw new MobileError('appareil_revoque', 'Appareil révoqué.', 401);
+  }
+  const account = await prisma.user.findUnique({ where: { id: user.sub } });
+  if (!account?.isActive) throw new MobileError('compte_inactif', 'Compte inactif.', 401);
+  const expiresAt = new Date(Date.now() + MOBILE_TTL_MS);
+  await prisma.mobileSession.update({ where: { id: session.id }, data: { expiresAt, lastSeenAt: new Date() } });
+  const token = signToken(account, { sid: session.id, expiresIn: '12h' });
+  await prisma.$transaction(async (tx) => {
+    await writeAuditEvent(tx, {
+      companyId: account.companyId,
+      actorId: account.id,
+      actorEmail: account.email,
+      action: 'mobile_refresh',
+      targetType: 'MobileSession',
+      targetId: session.id,
+      after: { expiresAt },
+    });
+  });
+  return { access_token: token, expires_at: expiresAt, session_id: session.id, device_id: session.deviceId };
+}
+
 export async function mobileLogout(user) {
   if (user.sid) {
     await prisma.mobileSession.updateMany({
@@ -142,7 +172,8 @@ export async function mobileBootstrap(user) {
   const siteId = service?.site_id || (agent.site_ids || [])[0] || planning[0]?.site_id || null;
   const instructions = await listInstructions(user, siteId ? { site_id: siteId } : {});
   const rounds = await listRuns(user, {});
-  const schedules = await listSchedules(user);
+  const { visibleSchedulesForAgent } = await import('./randomRoundPlanner.js');
+  const schedules = visibleSchedulesForAgent(await listSchedules(user));
   const templates = await prisma.roundTemplate.findMany({
     where: { companyId: user.companyId, ...(siteId ? { siteId } : {}) },
     orderBy: { name: 'asc' },
@@ -177,7 +208,23 @@ export async function mobileBootstrap(user) {
     };
     Object.assign(policy, snapshot);
   }
+  const mobileSession = user.sid ? await prisma.mobileSession.findUnique({ where: { id: user.sid } }) : null;
+  const lastClosed = await prisma.serviceSession.findFirst({
+    where: { companyId: user.companyId, agentId: agent.id, status: 'closed' },
+    orderBy: { closedAt: 'desc' },
+  });
   return {
+    session: mobileSession ? {
+      id: mobileSession.id,
+      expires_at: mobileSession.expiresAt,
+      refresh_before: new Date(mobileSession.expiresAt.getTime() - 60 * 60 * 1000),
+    } : null,
+    last_closed_service: lastClosed ? {
+      id: lastClosed.id,
+      closed_at: lastClosed.closedAt,
+      closed_administratively: Boolean(lastClosed.refusalReason),
+      tracking_stopped: true,
+    } : null,
     user: { id: user.sub, email: user.email, role: user.role, company_id: user.companyId },
     agent: { id: agent.id, name: agent.name || agent.nom || null, site_ids: agent.site_ids || [] },
     service,

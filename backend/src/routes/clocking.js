@@ -14,6 +14,7 @@ import {
   requestDerogation,
   startPause,
   startService,
+  closeServiceAdministratively,
 } from '../lib/clockingService.js';
 import { lastKnownPosition, recordGpsPoint } from '../lib/gpsTracking.js';
 import { deactivateQrCredential, issueQrCredential, revokeQrCredential } from '../lib/proofQr.js';
@@ -295,6 +296,14 @@ router.post('/:id/extend', async (req, res) => {
 router.post('/:id/cancel', async (req, res) => {
   try {
     res.json(await cancelPending(req.user, req.params.id, req.body || {}));
+  } catch (err) {
+    send(res, err);
+  }
+});
+
+router.post('/:id/admin-close', async (req, res) => {
+  try {
+    res.json(await closeServiceAdministratively(req.user, req.params.id, req.body || {}));
   } catch (err) {
     send(res, err);
   }

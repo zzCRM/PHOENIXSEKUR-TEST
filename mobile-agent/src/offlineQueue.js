@@ -32,11 +32,21 @@ export function enqueue(item) {
   return row;
 }
 
-export function listQueue() {
-  const now = Date.now();
-  const items = readRaw().filter((row) => now - new Date(row.captured_at).getTime() <= MAX_AGE_MS);
+export function expireStale(now = Date.now()) {
+  const items = readRaw().map((row) => {
+    const age = now - new Date(row.captured_at).getTime();
+    if (age > MAX_AGE_MS && ['enregistre_localement', 'en_attente'].includes(row.status)) {
+      return { ...row, status: 'expire', expired_at: new Date(now).toISOString(), reason: 'Événement hors connexion expiré. Non transmis, non confirmé.' };
+    }
+    return row;
+  });
   writeRaw(items);
-  return items;
+  return items.filter((row) => row.status === 'expire');
+}
+
+export function listQueue() {
+  expireStale();
+  return readRaw();
 }
 
 export function markQueue(id, status, extra = {}) {
@@ -53,4 +63,4 @@ export function backoff(attempts) {
   return Math.min(60_000, 1000 * (2 ** Math.max(0, attempts)));
 }
 
-export const QUEUE_STATES = ['enregistre_localement', 'en_attente', 'confirme', 'refuse'];
+export const QUEUE_STATES = ['enregistre_localement', 'en_attente', 'confirme', 'refuse', 'expire'];
