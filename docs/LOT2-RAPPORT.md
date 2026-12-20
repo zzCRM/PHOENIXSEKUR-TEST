@@ -13,7 +13,9 @@ Ce rapport n’autorise aucun déploiement.
 
 ## 2. Commit final
 
-Le commit de code du lot est `ecd3792dcadfafc6455d3a985c6df23f3b9293e1`. Le commit final de la branche est le HEAD publié de `cursor/lot2-moteur-prise-service-0ef1`, y compris cette mise à jour du rapport.
+- Commit de code du lot : `ecd3792dcadfafc6455d3a985c6df23f3b9293e1`
+- Correctif CI validé : `7dc9397e3876ca1f8bbb224588fc01d6fd2cb848`
+- Commit final de la branche : HEAD publié de `cursor/lot2-moteur-prise-service-0ef1`, y compris cette mise à jour du rapport.
 
 ## 3. Fichiers modifiés
 
@@ -69,6 +71,13 @@ Corrections locales, sans `prisma db push` :
 - rattachement agent par `user_id` puis e-mail exact, jamais par nom.
 
 Les migrations SQL personnalisées des lots 0 et 1 sont conservées. La migration du lot 2 a été appliquée sur une base vide et sur une base déjà au schéma du lot 1.
+
+Après la première exécution GitHub, une course CI a été corrigée localement :
+
+- `runHistoricalRecovery()` n’utilise plus `prisma.company.upsert()` ; il crée la société observée seulement si elle est absente et ignore un conflit d’unicité concurrent ;
+- les tests backend CI tournent avec `--test-concurrency=1` sur PostgreSQL isolé `phoenix_ci`.
+
+Aucun `prisma db push` n’a été utilisé.
 
 ## 5. Architecture du moteur
 
@@ -174,7 +183,17 @@ Base de test : `postgresql://localhost:5432/phoenix_lot2`. Destination vérifié
 
 Le workflow `.github/workflows/ci-test.yml` est indépendant du déploiement OVH. Il n’utilise aucun secret de production et ne déclenche aucun déploiement.
 
-La CI n’est déclarée validée que lorsqu’une exécution GitHub réelle a réussi. Au moment de ce rapport, cette exécution est en cours ou à confirmer sur la pull request du lot 2.
+Première exécution, commit `ec0dedbe7aaf29543f96a9255437007ce808b8ab` :
+
+- run push `50602074744` : échec, test `la reprise historique n’attribue pas une société manquante et reste idempotente` ;
+- run pull request `50602082794` : succès.
+
+Correctif `7dc9397e3876ca1f8bbb224588fc01d6fd2cb848`, exécutions réelles réussies le 20 décembre 2026 vers 09:33 (heure de Paris) :
+
+- run push `50602342293`, job `156139925758` : migrations, backend 129/129, frontend 43/43, build frontend succès ;
+- run pull request `50602345125`, job `156139934017` : mêmes résultats.
+
+La CI de test du lot 2 est validée sur ce correctif. Cette validation n’autorise aucun déploiement.
 
 ## 18. Preuves réellement vérifiables
 
@@ -204,7 +223,7 @@ Si une politique exige l’un de ces contrôles, le lot 2 refuse explicitement.
 
 ## 21. Décision motivée
 
-**GO local** pour le lot 2 : le moteur, les routes, les contraintes, les tests PostgreSQL et l’adaptation des écrans ont été réalisés et vérifiés en local isolé.
+**GO local** pour le lot 2 : le moteur, les routes, les contraintes, les tests PostgreSQL, l’adaptation des écrans et la CI GitHub de test ont été réalisés et vérifiés.
 
 **NO GO déploiement.** Aucun GO local n’autorise un déploiement, une fusion, une migration de production, ni le démarrage du lot 3.
 
