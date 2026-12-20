@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Phoenix Sekur Prototype</string>
+    <string name="title_activity_main">Phoenix Sekur Prototype</string>
+    <string name="package_name">com.phoenixsekur.prototype</string>
+    <string name="custom_url_scheme">com.phoenixsekur.prototype</string>
+</resources>
