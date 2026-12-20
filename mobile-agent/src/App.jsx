@@ -413,6 +413,7 @@ export default function App() {
               <option value="notifications">Notifications</option>
               <option value="profile">Mon profil</option>
               <option value="pti">Préparation PTI</option>
+              <option value="ops">Exploitation</option>
             </select>
           </div>
           {more === 'planning' && (
@@ -473,6 +474,19 @@ export default function App() {
               <p>{boot?.user?.email}</p>
               <p>Société {boot?.user?.company_id}</p>
               <button className="btn danger" onClick={logout}>Déconnexion</button>
+            </div>
+          )}
+          {more === 'ops' && (
+            <div className="card">
+              <h2>Exploitation terrain</h2>
+              <p>Une clé ou un badge n’est attribué qu’après confirmation serveur. Hors connexion : enregistrement local, attente, confirmation, refus ou conflit.</p>
+              <button className="btn" onClick={async () => {
+                try {
+                  const data = await api(apiUrl, '/api/mobile/ops');
+                  setMessage(`Clés ${data.keys?.length || 0} · tâches ${data.tasks?.length || 0} · messages ${data.messages?.length || 0}`);
+                } catch (err) { setError(err.message); }
+              }}>Consulter l’exploitation autorisée</button>
+              <p>Essais physiques NON TESTÉS.</p>
             </div>
           )}
           {more === 'pti' && (

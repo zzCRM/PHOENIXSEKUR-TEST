@@ -15,11 +15,13 @@ import { ClockingError } from '../lib/clockingService.js';
 import { recordDeviceHeartbeat } from '../lib/deviceHeartbeat.js';
 import { endProtection, receiveDistress, recordDeviceState, startProtection } from '../lib/ptiEngine.js';
 import { PtiError } from '../lib/ptiEngine.js';
+import { mobileOpsBootstrap, syncOffline } from '../lib/opsEngine.js';
+import { OpsError } from '../lib/opsState.js';
 
 const router = Router();
 
 function send(res, err) {
-  if (err instanceof MobileError || err instanceof ClockingError || err instanceof PtiError) {
+  if (err instanceof MobileError || err instanceof ClockingError || err instanceof PtiError || err instanceof OpsError) {
     return res.status(err.status).json({ error: err.message, code: err.code });
   }
   console.error('Mobile error', err);
@@ -119,6 +121,22 @@ router.post('/pti/protection/end', async (req, res) => {
 router.post('/pti/device', async (req, res) => {
   try {
     res.status(201).json(await recordDeviceState(req.user, req.body || {}));
+  } catch (err) {
+    send(res, err);
+  }
+});
+
+router.get('/ops', async (req, res) => {
+  try {
+    res.json(await mobileOpsBootstrap(req.user));
+  } catch (err) {
+    send(res, err);
+  }
+});
+
+router.post('/ops/sync', async (req, res) => {
+  try {
+    res.json(await syncOffline(req.user, req.body || {}));
   } catch (err) {
     send(res, err);
   }

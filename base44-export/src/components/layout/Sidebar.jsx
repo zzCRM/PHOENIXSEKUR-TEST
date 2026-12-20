@@ -54,6 +54,7 @@ const baseNavGroups = [
       { icon: ShieldCheck, label: 'Postes de sécurité', shortLabel: 'Postes', path: '/postes' },
       { icon: AlertTriangle, label: 'Protection PTI', shortLabel: 'PTI', path: '/pti' },
       { icon: AlertTriangle, label: 'Centre PTI', shortLabel: 'SOS', path: '/pti-supervision' },
+      { icon: ClipboardCheck, label: 'Exploitation terrain', shortLabel: 'Exploit.', path: '/exploitation' },
     ],
   },
   {

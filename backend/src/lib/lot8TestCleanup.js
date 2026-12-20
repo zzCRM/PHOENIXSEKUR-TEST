@@ -1,0 +1,33 @@
+export async function cleanupLot8CompanyRows(prisma, companies) {
+  await prisma.opsOfflineConflict.deleteMany({ where: { companyId: { in: companies } } });
+  await prisma.opsMessageReceipt.deleteMany({ where: { companyId: { in: companies } } });
+  await prisma.opsInternalMessage.deleteMany({ where: { companyId: { in: companies } } });
+  await prisma.opsEquipmentAssignment.deleteMany({ where: { companyId: { in: companies } } });
+  await prisma.opsEquipmentAsset.deleteMany({ where: { companyId: { in: companies } } });
+  await prisma.opsOperationalTask.deleteMany({ where: { companyId: { in: companies } } });
+  await prisma.opsChecklistExecution.deleteMany({ where: { companyId: { in: companies } } });
+  await prisma.opsChecklistTemplateVersion.deleteMany({ where: { companyId: { in: companies } } });
+  await prisma.opsChecklistTemplate.deleteMany({ where: { companyId: { in: companies } } });
+  await prisma.opsCorrectiveAction.deleteMany({ where: { companyId: { in: companies } } });
+  await prisma.opsNonConformity.deleteMany({ where: { companyId: { in: companies } } });
+  await prisma.opsQualityAnswer.deleteMany({ where: { companyId: { in: companies } } });
+  await prisma.opsQualityInspection.deleteMany({ where: { companyId: { in: companies } } });
+  await prisma.opsQualityTemplateVersion.deleteMany({ where: { companyId: { in: companies } } });
+  await prisma.opsQualityTemplate.deleteMany({ where: { companyId: { in: companies } } });
+  await prisma.opsInterventionEvent.deleteMany({ where: { companyId: { in: companies } } });
+  await prisma.opsFieldIntervention.deleteMany({ where: { companyId: { in: companies } } });
+  await prisma.opsHandoverAcknowledgement.deleteMany({ where: { companyId: { in: companies } } });
+  await prisma.opsHandoverItem.deleteMany({ where: { companyId: { in: companies } } });
+  await prisma.opsServiceHandover.deleteMany({ where: { companyId: { in: companies } } });
+  await prisma.opsKeyMovement.deleteMany({ where: { companyId: { in: companies } } });
+  await prisma.opsKeyLoan.deleteMany({ where: { companyId: { in: companies } } });
+  await prisma.opsKeyAsset.deleteMany({ where: { companyId: { in: companies } } });
+  await prisma.opsVehicleVisit.deleteMany({ where: { companyId: { in: companies } } });
+  await prisma.opsAccessEvent.deleteMany({ where: { companyId: { in: companies } } });
+  await prisma.opsAccessAuthorization.deleteMany({ where: { companyId: { in: companies } } });
+  await prisma.opsBadgeAssignment.deleteMany({ where: { companyId: { in: companies } } });
+  await prisma.opsVisitorVisit.deleteMany({ where: { companyId: { in: companies } } });
+  await prisma.opsVisitorBadge.deleteMany({ where: { companyId: { in: companies } } });
+  await prisma.opsVisitor.deleteMany({ where: { companyId: { in: companies } } });
+  await prisma.opsCustomFieldDef.deleteMany({ where: { companyId: { in: companies } } });
+}

@@ -32,6 +32,7 @@ export const JOB_KINDS = [
   'pending_expiry_tick',
   'snapshot_tick',
   'pti_tick',
+  'ops_tick',
 ];
 
 function backoffMs(attempts) {
@@ -104,6 +105,11 @@ async function runKind(job) {
     const escalated = await escalateDuePtiAlerts();
     const devices = await supervisePtiDevices();
     return { pre: pre.length, checks: checks.length, escalated: escalated.length, devices: devices.length };
+  }
+  if (job.kind === 'ops_tick') {
+    const { detectOpsAllCompanies } = await import('./opsDetect.js');
+    const result = await detectOpsAllCompanies();
+    return { companies: result.length, pti_queue: false };
   }
   return { ignored: true };
 }

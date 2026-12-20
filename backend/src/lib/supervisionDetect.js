@@ -576,12 +576,16 @@ export async function detectCompany(companyId, { now = new Date() } = {}) {
     }
   }
 
+  const { detectOpsCompany } = await import('./opsDetect.js');
+  const ops = await detectOpsCompany(companyId, { now });
+
   return {
     companyId,
     detected: openAnomalies.size,
     agents: agents.length,
     posts: posts.length,
     qualifications: qualifications.length,
+    ops: ops.raised,
   };
 }
 

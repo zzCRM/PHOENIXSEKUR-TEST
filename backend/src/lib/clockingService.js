@@ -989,7 +989,8 @@ export async function currentService(user) {
   return publicSession(session, { pauseStartedAt: pause?.startedAt?.toISOString() || null });
 }
 
-// Passation future : une session clôturée reste consultable et n’est jamais rouverte.
-// Un module ultérieur pourra référencer closedSessionId sans modifier cet état.
+// Passation lot 8 : une session clôturée reste consultable et n’est jamais rouverte.
+// Le moteur d’exploitation référence closedSessionId sans modifier les horaires réels.
+// Une absence de passation ne bloque jamais une alerte SOS.
 
 export { loadSession };

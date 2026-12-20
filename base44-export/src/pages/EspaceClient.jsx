@@ -35,6 +35,25 @@ const TYPE_CONFIG = {
   autre: { label: 'Autre', color: 'text-gray-600' },
 };
 
+function ClientOpsPanel() {
+  const portal = useQuery({
+    queryKey: ['ops-portal'],
+    queryFn: async () => {
+      const { opsApi } = await import('@/api/opsClient');
+      return opsApi.portal();
+    },
+  });
+  const data = portal.data || {};
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-muted-foreground">Rapports d’intervention, qualité et actions correctives autorisés. Les données RH, GPS détaillées, PTI et l’identité des visiteurs ne sont pas exposées.</p>
+      {(data.interventions || []).map((row) => <Card key={row.id} className="p-3 text-sm">{row.reason} · {row.status}</Card>)}
+      {(data.quality || []).map((row) => <Card key={row.id} className="p-3 text-sm">Qualité {row.kind} · score {row.score} {row.critical_fail ? '· critique' : ''}</Card>)}
+      {(data.non_conformities || []).map((row) => <Card key={row.id} className="p-3 text-sm">{row.severity} · {row.status}</Card>)}
+    </div>
+  );
+}
+
 function AccessDenied({ label }) {
   return (
     <div className="flex flex-col items-center justify-center py-20 text-center">
@@ -161,6 +180,7 @@ export default function EspaceClient() {
           {canDocuments && <TabsTrigger value="documents">Mes documents</TabsTrigger>}
           {canDemandes && <TabsTrigger value="demandes">Demandes</TabsTrigger>}
           <TabsTrigger value="infos">Informations légales</TabsTrigger>
+          <TabsTrigger value="exploitation">Prestation</TabsTrigger>
         </TabsList>
 
         {/* PLANNING */}
@@ -258,6 +278,10 @@ export default function EspaceClient() {
               </div>
             </>
           )}
+        </TabsContent>
+
+        <TabsContent value="exploitation">
+          <ClientOpsPanel />
         </TabsContent>
 
         {/* DOCUMENTS */}
