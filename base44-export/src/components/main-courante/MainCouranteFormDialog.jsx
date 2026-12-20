@@ -11,6 +11,9 @@ import { Sparkles, Check } from 'lucide-react';
 import { EVENT_CATEGORIES, EVENT_TYPES, CATEGORY_LEGACY_TYPE, getEventMeta } from '@/lib/mainCouranteEvents';
 import { format } from 'date-fns';
 import { useCompany } from '@/lib/useCompany';
+import { logbookApi } from '@/api/logbookClient';
+import { enqueueJournalItem, flushJournalQueue, readJournalQueue, QUEUE_STATES } from '@/lib/journalOfflineQueue';
+import { toast } from 'sonner';
 
 export default function MainCouranteFormDialog({ open, onOpenChange, sites, agents }) {
   const qc = useQueryClient();
@@ -26,8 +29,31 @@ export default function MainCouranteFormDialog({ open, onOpenChange, sites, agen
   });
 
   const createMut = useMutation({
-    mutationFn: (data) => base44.entities.MainCourante.create(data),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['main_courante'] }); onOpenChange(false); reset(); },
+    mutationFn: async (data) => {
+      const client_event_id = crypto.randomUUID();
+      const occurred = data.date && data.time ? new Date(`${data.date}T${data.time}:00`) : new Date();
+      const payload = {
+        ...data,
+        description: data.content,
+        client_event_id,
+        client_visible: data.client_visible === true,
+        occurred_at: Number.isNaN(occurred.getTime()) ? new Date().toISOString() : occurred.toISOString(),
+      };
+      enqueueJournalItem({ client_event_id, kind: 'event', payload, captured_at: payload.occurred_at });
+      await flushJournalQueue(async (item) => {
+        if (item.kind !== 'event') throw new Error('Opération de main courante inconnue');
+        return logbookApi.create(item.payload);
+      });
+      const current = readJournalQueue().find((item) => item.client_event_id === client_event_id);
+      if (!current || current.status !== QUEUE_STATES.confirmed) {
+        const err = new Error(current?.error || 'Transmission non confirmée par le serveur');
+        err.status = current?.status === QUEUE_STATES.refused ? 403 : 503;
+        throw err;
+      }
+      return current;
+    },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['logbook_events'] }); onOpenChange(false); reset(); },
+    onError: (err) => toast.error(err?.message || 'Enregistrement impossible'),
   });
 
   const reset = () => {

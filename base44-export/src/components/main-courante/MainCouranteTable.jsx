@@ -98,6 +98,12 @@ export default function MainCouranteTable({ entries, agentsMap = {}, onCorrect }
                   </td>
                   <td className="px-3 py-2.5 align-top max-w-md">
                     <p className="text-foreground leading-snug whitespace-pre-wrap">{e.content || <span className="text-muted-foreground italic">Aucune description renseignée</span>}</p>
+                    {(e.corrections || []).map((correction) => (
+                      <p key={correction.id} className="text-xs mt-1 text-amber-700">Correction : {correction.reason}</p>
+                    ))}
+                    {(e.attachments || []).length > 0 && (
+                      <p className="text-xs mt-1 text-muted-foreground">{e.attachments.length} pièce(s) jointe(s)</p>
+                    )}
                   </td>
                   <td className="px-3 py-2.5 align-top text-center">
                     {(e.latitude != null && e.longitude != null) ? (

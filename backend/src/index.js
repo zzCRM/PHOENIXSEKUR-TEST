@@ -10,6 +10,8 @@ import publicRoutes from './routes/public.js';
 import reportRoutes from './routes/reports.js';
 import ptiRoutes from './routes/pti.js';
 import clockingRoutes from './routes/clocking.js';
+import logbookRoutes from './routes/logbook.js';
+import roundRoutes from './routes/rounds.js';
 import { authMiddleware } from './middleware/auth.js';
 import { startReportScheduler } from './lib/report-scheduler.js';
 import { getSmtpStatus } from './lib/email.js';
@@ -65,6 +67,8 @@ app.get('/api/config/google-maps-key', (req, res) => {
 app.use('/api/reports', reportRoutes);
 app.use('/api/pti', ptiRoutes);
 app.use('/api/clocking', clockingRoutes);
+app.use('/api/logbook', logbookRoutes);
+app.use('/api/rounds', roundRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/public', publicRoutes);
 app.use('/api/entities', entityRoutes);

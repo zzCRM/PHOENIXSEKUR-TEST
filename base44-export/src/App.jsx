@@ -44,6 +44,7 @@ import Leads from '@/pages/Leads';
 import Login from '@/pages/Login';
 import AcceptInvitation from '@/pages/AcceptInvitation';
 import SuperAdmin from '@/pages/SuperAdmin';
+import PostesSecurite from '@/pages/PostesSecurite';
 
 const AuthenticatedApp = () => {
   const { isLoadingAuth, isLoadingPublicSettings, authError, navigateToLogin } = useAuth();
@@ -97,6 +98,7 @@ const AuthenticatedApp = () => {
         <Route path="/gestion-rh" element={<GestionRH />} />
         <Route path="/ecarts-horaires" element={<EcartsHoraires />} />
         <Route path="/points-controle" element={<PointsControle />} />
+        <Route path="/postes" element={<PostesSecurite />} />
         <Route path="/heures-collaborateurs" element={<HeuresCollaborateurs />} />
         <Route path="/prepaie" element={<Prepaie />} />
         <Route path="/rapports-pdf" element={<RapportsPDF />} />

@@ -75,6 +75,9 @@ export const clockingApi = {
   deactivateQr(id) {
     return clockingFetch(`/qr/${id}/deactivate`, { body: {} });
   },
+  posts() {
+    return clockingFetch('/posts', { method: 'GET' });
+  },
   savePostPolicy(postId, body) {
     return clockingFetch(`/posts/${postId}/policy`, { body });
   },

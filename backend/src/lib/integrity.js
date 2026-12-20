@@ -75,6 +75,22 @@ export async function beforeWrite({ entityName, operation, companyId, id, incomi
     }
   }
 
+  if (entityName === 'Geolocation' && operation === 'create') {
+    const agentId = String(next.agent_id || '');
+    if (!agentId) {
+      throw new IntegrityError('suivi_hors_service', 'La collecte GPS exige un agent et un service actif.', 403);
+    }
+    const session = await prisma.serviceSession.findFirst({
+      where: { companyId, agentId, status: { in: ['open', 'paused'] } },
+    });
+    if (!session) {
+      throw new IntegrityError('suivi_hors_service', 'La collecte GPS n’est autorisée que pendant un service ouvert.', 403);
+    }
+    if (next.service_id && String(next.service_id) !== session.id) {
+      throw new IntegrityError('suivi_hors_service', 'La position ne correspond pas au service actif.', 403);
+    }
+  }
+
   if (entityName === 'MainCourante' && operation === 'create' && next.correction_of) {
     if (!next.motif && !next.reason) {
       throw new IntegrityError('motif_requis', 'Une correction exige un motif.', 400);

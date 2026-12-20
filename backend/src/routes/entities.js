@@ -18,6 +18,7 @@ import { IntegrityError } from '../../../shared/pointeaux.js';
 import { beforeWrite, findDuplicateByClientEventId } from '../lib/integrity.js';
 import { writeAuditEvent } from '../lib/auditEvent.js';
 import { randomUUID } from 'node:crypto';
+import { LogbookError, correctEvent, createManualEvent } from '../lib/logbookService.js';
 
 const router = Router();
 
@@ -214,6 +215,33 @@ router.post('/:entityName', async (req, res) => {
     if (entityName === 'PriseDeService') {
       return res.status(403).json({ error: 'La prise de service passe uniquement par le moteur de pointage.' });
     }
+    if (entityName === 'RondeExecution') {
+      return res.status(403).json({ error: 'Une ronde passe uniquement par le moteur de rondes.' });
+    }
+    if (entityName === 'MainCourante') {
+      try {
+        if (req.body?.correction_of) {
+          const result = await correctEvent(req.user, String(req.body.correction_of), {
+            reason: req.body.motif || req.body.reason,
+            description: req.body.content || req.body.description,
+            corrected: { description: req.body.content || req.body.description },
+          });
+          return res.status(201).json({
+            id: result.correction.id,
+            correction_of: result.original.id,
+            motif: result.correction.reason || req.body.motif,
+            content: req.body.content || `Correction de ${result.original.id}`,
+            event_type: 'correction',
+            category: 'correction',
+          });
+        }
+        const created = await createManualEvent(req.user, req.body || {});
+        return res.status(created.replayed ? 200 : 201).json(created);
+      } catch (err) {
+        if (err instanceof LogbookError) return res.status(err.status).json({ error: err.message, code: err.code });
+        throw err;
+      }
+    }
     const delegate = getEntityDelegate(entityName);
     const parsed = splitIncomingRecord(req.body);
     const id = parsed.id || generateId();
@@ -310,6 +338,9 @@ router.put('/:entityName/:id', async (req, res) => {
     if (entityName === 'PriseDeService') {
       return res.status(403).json({ error: 'Un service ne se modifie pas par l’API générique. Utilisez le moteur de pointage.' });
     }
+    if (entityName === 'RondeExecution') {
+      return res.status(403).json({ error: 'Une ronde ne se modifie pas par l’API générique. Utilisez le moteur de rondes.' });
+    }
     const delegate = getEntityDelegate(entityName);
     const parsed = splitIncomingRecord({ ...req.body, id });
 
@@ -374,6 +405,9 @@ router.delete('/:entityName/:id', async (req, res) => {
     }
     if (entityName === 'PriseDeService') {
       return res.status(403).json({ error: 'Un service ne se supprime pas. Utilisez le moteur de pointage.' });
+    }
+    if (entityName === 'RondeExecution') {
+      return res.status(403).json({ error: 'Une ronde ne se supprime pas. Utilisez le moteur de rondes.' });
     }
     const delegate = getEntityDelegate(entityName);
     const existing = await delegate.findUnique({ where: { id } });

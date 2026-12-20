@@ -32,6 +32,7 @@ import { mergeAgentDroits, assignedSiteIds, accountDisplayName } from '@/lib/age
 import PlanningMapView from '@/components/planning/PlanningMapView';
 import { canStartPlannedService, isServiceOverdue } from '@/lib/serviceStartRules';
 import { clockingApi } from '@/api/clockingClient';
+import { logbookApi } from '@/api/logbookClient';
 import { markOfflineSynced, readOfflineQueue } from '@/lib/clockingOfflineQueue';
 import { RUN_STATUS_META, resolveEmergencyTel, vacationRunStatus } from '@/lib/vacationStatus';
 import { dialNumber } from '@/lib/ptiAlarm';
@@ -180,7 +181,22 @@ export default function EspaceAgent() {
   });
   const { data: consignesRaw = [] } = useQuery({
     queryKey: ['cahier_consignes', companyId],
-    queryFn: () => base44.entities.CahierConsignes.filter({ company_id: companyId, active: true }, '-updated_date', 100),
+    queryFn: async () => {
+      const [legacy, server] = await Promise.all([
+        base44.entities.CahierConsignes.filter({ company_id: companyId, active: true }, '-updated_date', 100),
+        logbookApi.instructions().catch(() => []),
+      ]);
+      const mapped = (server || []).map((row) => ({
+        id: row.id,
+        title: row.versions?.[row.versions.length - 1]?.title || 'Consigne',
+        content: row.versions?.[row.versions.length - 1]?.body || '',
+        site_id: row.siteId,
+        category: row.urgent ? 'urgence' : 'general',
+        priority: row.urgent ? 'critique' : 'normale',
+        server: true,
+      }));
+      return [...mapped, ...legacy];
+    },
     enabled: !!companyId && !!droits.acces_consignes,
   });
 
@@ -932,6 +948,21 @@ export default function EspaceAgent() {
                       </div>
                       <p className="text-xs text-muted-foreground mb-1">{c.site_name}</p>
                       <p className="text-sm line-clamp-2 text-muted-foreground">{c.content}</p>
+                      <Button
+                        size="sm"
+                        className="mt-2"
+                        onClick={async (event) => {
+                          event.stopPropagation();
+                          try {
+                            await logbookApi.ackInstruction(c.id, {});
+                            toast.success('Accusé de lecture enregistré côté serveur');
+                          } catch (error) {
+                            toast.error(error.message || 'Accusé serveur impossible');
+                          }
+                        }}
+                      >
+                        Accuser lecture
+                      </Button>
                     </Card>
                   );
                 })

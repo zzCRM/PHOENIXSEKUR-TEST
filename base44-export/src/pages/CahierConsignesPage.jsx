@@ -11,6 +11,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useCompany } from '@/lib/useCompany';
+import { logbookApi } from '@/api/logbookClient';
 import { format } from 'date-fns';
 import { fr } from 'date-fns/locale';
 
@@ -42,6 +43,11 @@ export default function CahierConsignesPage() {
   const { data: consignes = [] } = useQuery({
     queryKey: ['cahier_consignes', companyId],
     queryFn: () => base44.entities.CahierConsignes.filter({ company_id: companyId }, '-updated_date', 200),
+    enabled: !!companyId,
+  });
+  const { data: instructions = [] } = useQuery({
+    queryKey: ['logbook_instructions', companyId],
+    queryFn: () => logbookApi.instructions(),
     enabled: !!companyId,
   });
 
@@ -78,6 +84,14 @@ export default function CahierConsignesPage() {
       updateMut.mutate({ id: editItem.id, data: form });
     } else {
       createMut.mutate(form);
+      logbookApi.createInstruction({
+        title: form.title,
+        body: form.content,
+        site_id: form.site_id,
+        kind: form.priority === 'critique' ? 'urgente' : 'permanente',
+        urgent: form.priority === 'critique',
+        ack_required: true,
+      }).catch(() => {});
     }
   };
 

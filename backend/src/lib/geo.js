@@ -66,14 +66,15 @@ export function validatePolygon(points) {
 }
 
 export function pointInPolygon(lat, lng, points) {
+  const local = points.map((point) => toLocalMeters(point.lat, point.lng, lat, lng));
   let inside = false;
-  for (let i = 0, j = points.length - 1; i < points.length; j = i, i += 1) {
-    const yi = points[i].lat;
-    const xi = points[i].lng;
-    const yj = points[j].lat;
-    const xj = points[j].lng;
-    const intersect = ((yi > lat) !== (yj > lat))
-      && (lng < ((xj - xi) * (lat - yi)) / ((yj - yi) || Number.EPSILON) + xi);
+  for (let i = 0, j = local.length - 1; i < local.length; j = i, i += 1) {
+    const yi = local[i].y;
+    const xi = local[i].x;
+    const yj = local[j].y;
+    const xj = local[j].x;
+    const intersect = ((yi > 0) !== (yj > 0))
+      && (0 < ((xj - xi) * (0 - yi)) / ((yj - yi) || Number.EPSILON) + xi);
     if (intersect) inside = !inside;
   }
   return inside;

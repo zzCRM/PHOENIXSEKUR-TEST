@@ -50,6 +50,7 @@ const baseNavGroups = [
       { icon: BookOpen, label: 'Main courante', shortLabel: 'Courante', path: '/main-courante' },
       { icon: Route, label: 'Rondes', path: '/rondes' },
       { icon: ScanLine, label: 'Points de contrôle', shortLabel: 'Contrôles', path: '/points-controle' },
+      { icon: ShieldCheck, label: 'Postes de sécurité', shortLabel: 'Postes', path: '/postes' },
       { icon: AlertTriangle, label: 'Protection PTI', shortLabel: 'PTI', path: '/pti' },
     ],
   },

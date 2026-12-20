@@ -6,6 +6,7 @@ import { ClockingError, resolveLinkedAgent } from './clockingService.js';
 import { findAgentFiche } from './access.js';
 import { resolveEffective } from '../../../shared/rolePermissions.js';
 import { toApiRecord } from './prisma.js';
+import { recordAutomaticEvent } from './logbookService.js';
 
 async function canConsultGps(user) {
   if (['admin', 'superadmin'].includes(user.role)) return true;
@@ -81,6 +82,21 @@ export async function recordGpsPoint(user, sessionId, body = {}) {
       delayed: closed,
     },
   });
+
+  if (point.status === 'outside') {
+    await prisma.$transaction(async (tx) => {
+      await recordAutomaticEvent(tx, user, {
+        sourceKey: `gps:${session.id}:exit:${point.id}`,
+        category: 'sortie_perimetre',
+        description: 'Sortie de périmètre détectée',
+        agentId: agent.id,
+        siteId: session.siteId,
+        sessionId: session.id,
+        sourceType: 'ServiceGpsPoint',
+        sourceId: point.id,
+      });
+    });
+  }
 
   return {
     id: point.id,
