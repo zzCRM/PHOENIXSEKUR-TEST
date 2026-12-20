@@ -18,11 +18,11 @@ before(async () => {
 
 after(async () => {
   if (!enabled) return;
+  const { cleanupLot6CompanyRows } = await import('./lib/lot6TestCleanup.js');
+  await cleanupLot6CompanyRows(prisma, [companyId]);
   await prisma.serviceGpsPoint.deleteMany({ where: { companyId } });
   await prisma.serviceSession.deleteMany({ where: { companyId } });
   await prisma.agent.deleteMany({ where: { companyId } });
-  await prisma.deviceHeartbeat.deleteMany({ where: { companyId } });
-  await prisma.operationalSnapshot.deleteMany({ where: { companyId } });
   await prisma.company.deleteMany({ where: { id: companyId } });
   await prisma.$disconnect();
   if (measurements.length) {
@@ -84,8 +84,9 @@ async function measure(label, agents, pointsPerAgent) {
   const elapsed = Date.now() - started;
   const count = await prisma.serviceGpsPoint.count({ where: { companyId } });
   measurements.push({ label, agents, points: count, elapsed_ms: elapsed, detect_ms: detectMs });
+  const { cleanupLot6CompanyRows } = await import('./lib/lot6TestCleanup.js');
+  await cleanupLot6CompanyRows(prisma, [companyId]);
   await prisma.serviceGpsPoint.deleteMany({ where: { companyId } });
-  await prisma.deviceHeartbeat.deleteMany({ where: { companyId } });
   await prisma.serviceSession.deleteMany({ where: { companyId } });
   await prisma.agent.deleteMany({ where: { companyId } });
   return { elapsed, detectMs, count };

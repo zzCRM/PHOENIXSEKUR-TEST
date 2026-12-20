@@ -76,7 +76,7 @@ async function measurePtiUnderLoad(label, agents) {
   await prisma.agent.deleteMany({ where: { companyId } });
   await seedAgents(agents);
   const { detectCompany } = await import('./lib/supervisionDetect.js');
-  const { receiveDistress } = await import('./lib/ptiEngine.js');
+  const { receiveDistress, escalateDuePtiAlerts } = await import('./lib/ptiEngine.js');
   const { drainCriticalQueue } = await import('./lib/workerEngine.js');
   const detectStarted = Date.now();
   const detectPromise = detectCompany(companyId);
@@ -98,6 +98,13 @@ async function measurePtiUnderLoad(label, agents) {
   const queueMs = Date.now() - queueStarted;
   await detectPromise;
   const stored = await prisma.ptiAlert.findUnique({ where: { id: alert.id } });
+  await prisma.ptiAlert.update({
+    where: { id: alert.id },
+    data: { receivedAt: new Date(Date.now() - 120000) },
+  });
+  const escalateStarted = Date.now();
+  const escalated = await escalateDuePtiAlerts({ companyId, now: new Date() });
+  const escalateProcessMs = Date.now() - escalateStarted;
   const sample = await prisma.ptiLatencySample.findFirst({ where: { alertId: alert.id } });
   const row = {
     label,
@@ -106,8 +113,11 @@ async function measurePtiUnderLoad(label, agents) {
     create_ms: sample?.createMs ?? null,
     queue_ms: sample?.queueMs ?? queueMs,
     first_notify_ms: stored?.firstNotifyAt ? stored.firstNotifyAt.getTime() - stored.receivedAt.getTime() : null,
+    escalate_process_ms: escalateProcessMs,
+    escalate_recorded_ms: sample?.escalateMs ?? null,
+    escalated: escalated.some((item) => item.id === alert.id),
     detect_ms: Date.now() - detectStarted,
-    note: 'Mesure serveur locale. Ce n’est pas un délai réel de secours.',
+    note: 'Mesure serveur locale. Ce n’est pas un délai réel de secours. escalate_process_ms mesure le traitement d’escalade, pas le délai de politique.',
   };
   measurements.push(row);
   return row;
@@ -116,21 +126,29 @@ async function measurePtiUnderLoad(label, agents) {
 test('alerte PTI sous 100 agents suivis', { skip }, async () => {
   const row = await measurePtiUnderLoad('100', 100);
   assert.ok(row.receive_ms >= 0);
+  assert.equal(row.escalated, true);
+  assert.ok(row.escalate_process_ms >= 0);
 });
 
 test('alerte PTI sous 1000 agents suivis', { skip }, async () => {
   const row = await measurePtiUnderLoad('1000', 1000);
   assert.ok(row.receive_ms >= 0);
+  assert.equal(row.escalated, true);
+  assert.ok(row.escalate_process_ms >= 0);
 });
 
 test('alerte PTI sous 5000 agents suivis', { skip }, async () => {
   const row = await measurePtiUnderLoad('5000', 5000);
   assert.ok(row.receive_ms >= 0);
+  assert.equal(row.escalated, true);
+  assert.ok(row.escalate_process_ms >= 0);
 });
 
 test('alerte PTI sous 10000 agents suivis', { skip }, async () => {
   const row = await measurePtiUnderLoad('10000', 10000);
   assert.ok(row.receive_ms >= 0);
+  assert.equal(row.escalated, true);
+  assert.ok(row.escalate_process_ms >= 0);
 });
 
 test('rapports, alertes ordinaires, redémarrage worker, saturation et panne canal', { skip }, async () => {

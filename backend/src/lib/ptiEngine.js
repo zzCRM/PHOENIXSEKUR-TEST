@@ -602,6 +602,7 @@ export async function escalateDuePtiAlerts({ companyId = null, now = new Date() 
       status: { in: ['ouverte', 'notifiee', 'acquittee', 'en_cours'] },
       severity: 'critique',
     },
+    orderBy: { receivedAt: 'asc' },
     take: 200,
   });
   const updated = [];
