@@ -16,28 +16,33 @@ Un GO local ou une CI verte ne constitue jamais une validation du dispositif de 
 
 ## 2. Commit final
 
-Le commit de code et le HEAD documentaire seront consignés après publication de la branche. La CI du HEAD final sera ajoutée ensuite.
+- Commit de code initial : `0053086c7b170e1d7c5b28e6f141cf00fbf1480f`
+- Commit de mesure d’escalade et de nettoyage de charge : `9a6357457942c65638b8d6ef54eca7a960edabd0`
+- HEAD documentaire : consigné après publication de ce rapport
+- PR 22 non fusionnée, base `cursor/lot6-supervision-operationnelle-0ef1`
 
 ## 3. Fichiers modifiés
 
-Backend : moteur `ptiEngine`, file critique, politiques, capteurs expérimentaux, centre PTI, rapports PDF, migration `9_lot7_pti`, routes `/api/pti` et `/api/mobile/pti`, worker, couverture des postes, blocage des anciennes routes génériques.
-Application web : `/pti-supervision`.
-Application mobile : SOS, état de protection, file critique durable.
+Backend : `ptiEngine`, `ptiService`, `ptiPolicy`, `ptiState`, `ptiSensors`, `ptiCriticalQueue`, `ptiCenter`, `ptiReports`, `ptiBridge`, worker, `clockingService`, `supervisionDetect`, routes `/api/pti` et `/api/mobile/pti`, blocage des écritures génériques `Alerte` PTI, migration `9_lot7_pti`, tests `lot7.pti.test.js` et `lot7.load.test.js`.
+Application web : `/pti-supervision`, `CentrePti.jsx`, `ptiClient.js`.
+Application mobile : SOS, état de protection, `ptiCriticalQueue.js`.
 Documentation : `docs/LOT7-PTI.md`, `docs/LOT7-ESSAIS.md`, ce rapport.
+CI : syntaxe `ptiEngine`, `ptiCriticalQueue`, `routes/pti`.
 
 ## 4. Corrections préalables
 
-Vérifiées sur le code et les tests locaux, sans essai physique :
+Vérifiées sur le code et les tests PostgreSQL isolés, sans essai physique :
 
 - Worker autonome, reprise, idempotence, concurrence : **testés** au lot 6, conservés
 - Escalades, astreintes, notifications, permissions, isolation, audits atomiques, routes génériques, contraintes SQL : **testés**
 - Arrêt GPS hors service, révocation des sessions mobiles : **conservés**
 - Couverture des postes : un agent non affecté ou non qualifié ne couvre plus le poste : **corrigé et testé**
-- Traitements pouvant retarder une alerte : rapports PDF et GPS ordinaires isolés de la file critique
+- Traitements pouvant retarder une alerte : rapports PDF et GPS ordinaires isolés de la file critique `pti_critical_jobs`
+- Nettoyage de charge lot 6 : les alertes opérationnelles créées pendant la détection sont désormais supprimées avant la société de test
 
 ## 5. Architecture PTI
 
-**Implémenté.** Un seul moteur `ptiService` / `ptiEngine`. Ancien stockage JSON inventorié. Écriture générique d’alerte PTI refusée. Pont lot 6 conservé : chaîne de secours réelle toujours désactivée.
+**Implémenté.** Un seul moteur `ptiService` / `ptiEngine`. Ancien stockage JSON inventorié. Écriture générique d’alerte PTI refusée. Pont lot 6 conservé : chaîne de secours réelle toujours désactivée. `ptiBridge` : `operational: false`, `certified: false`.
 
 ## 6. Modèles relationnels
 
@@ -49,7 +54,7 @@ Vérifiées sur le code et les tests locaux, sans essai physique :
 
 ## 8. Politiques PTI
 
-**Implémenté et testé.** Héritage société / agence / site / poste. Politique contradictoire refusée. Seuils techniques configurables, jamais présentés comme réglementaires.
+**Implémenté et testé.** Héritage société / agence / site / poste. Politique contradictoire refusée. Seuils techniques configurables, jamais présentés comme réglementaires. Une couche inférieure ne peut pas affaiblir une protection déjà activée sans `override`.
 
 ## 9. Sessions de protection
 
@@ -57,7 +62,7 @@ Vérifiées sur le code et les tests locaux, sans essai physique :
 
 ## 10. SOS manuel
 
-**Implémenté et testé.** Sans GPS, hors périmètre, session expirée. Rejeu idempotent. Usurpation refusée. Pas de pré-alerte. Confirmation serveur exigée avant « alerte reçue ».
+**Implémenté et testé.** Sans GPS, hors périmètre, session expirée. Rejeu idempotent. Usurpation refusée. Pas de pré-alerte. Confirmation serveur exigée avant « alerte reçue ». Identité liée à l’utilisateur authentifié.
 
 ## 11. Détection de chute
 
@@ -73,7 +78,7 @@ Vérifiées sur le code et les tests locaux, sans essai physique :
 
 ## 14. Contrôle périodique
 
-**Implémenté et testé.** Échéances persistées côté serveur. Absence de réponse → alerte.
+**Implémenté et testé.** Échéances persistées côté serveur. Absence de réponse → alerte. Un timer JavaScript mobile n’est pas suffisant.
 
 ## 15. Pré-alertes
 
@@ -81,11 +86,11 @@ Vérifiées sur le code et les tests locaux, sans essai physique :
 
 ## 16. Machine d’états
 
-**Implémenté et testé.** États locaux et serveur distincts. Acquittement ≠ résolution. Acquittement sans prise en charge n’arrête pas l’escalade. Reprise de mouvement ne clôture pas.
+**Implémenté et testé.** États locaux et serveur distincts. Acquittement ≠ résolution. Acquittement sans prise en charge n’arrête pas l’escalade. Reprise de mouvement ne clôture pas. Une alerte transmise n’est pas supprimée silencieusement.
 
 ## 17. Transmission hors connexion
 
-**Implémenté et testé** côté file locale. Pas d’expiration silencieuse à 24 h. Une file locale ne protège pas sans réseau.
+**Implémenté et testé** côté file locale. Pas d’expiration silencieuse à 24 h. Une file locale ne protège pas sans réseau. « Alerte reçue » uniquement après confirmation serveur.
 
 ## 18. Localisation
 
@@ -93,7 +98,7 @@ Vérifiées sur le code et les tests locaux, sans essai physique :
 
 ## 19. Notifications
 
-**Implémenté et testé.** Interne, e-mail fictif, APNs/FCM bloqués sans certificats, SMS préparé sans envoi. Demande ≠ acceptation ≠ livraison ≠ lecture ≠ acquittement humain. Aucun destinataire réel.
+**Implémenté et testé.** Interne, e-mail fictif, APNs/FCM bloqués sans certificats, SMS préparé sans envoi. Demande ≠ acceptation ≠ livraison ≠ lecture ≠ acquittement humain. Aucun destinataire réel. Aucun appel aux services publics.
 
 ## 20. Astreintes
 
@@ -101,7 +106,7 @@ Vérifiées sur le code et les tests locaux, sans essai physique :
 
 ## 21. Escalades
 
-**Implémenté et testé.** Délais configurables. Escalade même après acquittement si la prise en charge n’est pas effective.
+**Implémenté et testé.** Délais configurables. Escalade même après acquittement si la prise en charge n’est pas effective. Traitement des alertes PTI dues ordonné par `receivedAt`.
 
 ## 22. Centre de supervision
 
@@ -117,11 +122,11 @@ Vérifiées sur le code et les tests locaux, sans essai physique :
 
 ## 25. Disponibilité serveur
 
-**Préparé.** `/health/pti` distingue la file critique. Cette route n’est pas une surveillance opérationnelle. Points uniques de défaillance documentés. Aucun taux de disponibilité annoncé.
+**Préparé.** `/health/pti` distingue la file critique. Cette route n’est pas une surveillance opérationnelle. Points uniques de défaillance documentés : API, PostgreSQL, worker, fournisseur de notifications, réseau mobile. Aucun taux de disponibilité annoncé.
 
 ## 26. Mode test
 
-**Implémenté.** Alertes et destinataires fictifs. Envoi réel bloqué.
+**Implémenté.** Alertes et destinataires fictifs `@lot7.test`. Envoi réel bloqué. Production interdite comme environnement de test PTI.
 
 ## 27. Application mobile
 
@@ -137,21 +142,27 @@ Vérifiées sur le code et les tests locaux, sans essai physique :
 
 ## 30. Mesures de latence
 
-Mesures serveur locales, 20 décembre 2026. Ce ne sont pas des délais réels de secours.
+Mesures serveur locales isolées, 20 décembre 2026, base `phoenix_lot7_from_lot6`. Ce ne sont pas des délais réels de secours.
 
-| Palier | Réception | Création | File | Première notification |
-| --- | --- | --- | --- | --- |
-| 100 agents | 67 ms | 36 ms | 50 ms | 75 ms |
-| 1 000 agents | 55 ms | 13 ms | 45 ms | 64 ms |
-| 5 000 agents | 91 ms | 13 ms | 82 ms | 97 ms |
-| 10 000 agents | 152 ms | 13 ms | 144 ms | 159 ms |
+| Palier | Réception | Création | File | Première notification | Traitement d’escalade |
+| --- | --- | --- | --- | --- | --- |
+| 100 agents | 55 ms | 21 ms | 41 ms | 59 ms | 10 ms |
+| 1 000 agents | 43 ms | 16 ms | 36 ms | 49 ms | 8 ms |
+| 5 000 agents | 73 ms | 10 ms | 65 ms | 111 ms | 8 ms |
+| 10 000 agents | 232 ms | 17 ms | 220 ms | 237 ms | 8 ms |
+
+Le traitement d’escalade est mesuré après un délai de politique simulé de 120 s. Ce délai de politique n’est pas un temps de secours.
+
+Mesures CI du commit `0053086` (sans temps d’escalade) : 100 agents 66 / 33 / 48 / 74 ms ; 1 000 : 64 / 16 / 53 / 71 ; 5 000 : 145 / 11 / 135 / 155 ; 10 000 : 294 / 29 / 285 / 301.
 
 ## 31. Résultats de charge
 
-**Testé** localement : alerte PTI pendant 100 / 1 000 / 5 000 / 10 000 agents suivis, génération de rapports, redémarrage de file, panne simulée du canal de notification PTI.
+**Testé** localement : alerte PTI pendant 100 / 1 000 / 5 000 / 10 000 agents suivis, génération de rapports, redémarrage de file, panne simulée du canal de notification PTI, escalade sous charge.
 1 440 000 positions/jour : **préparé, non stocké**. Capacité commerciale **non démontrée**.
 
 ## 32. Résultats exacts des suites
+
+Exécution locale isolée du 20 décembre 2026 sur `phoenix_lot7_from_lot6` après le commit `9a63574` :
 
 - Backend : 192/192
 - Frontend : 44/44, build Vite réussi
@@ -161,7 +172,14 @@ Mesures serveur locales, 20 décembre 2026. Ce ne sont pas des délais réels de
 
 ## 33. Résultats CI
 
-La CI du HEAD final sera consignée après exécution GitHub. Base CI : `phoenix_ci`. Aucun secret de production.
+Le workflow `.github/workflows/ci-test.yml` est indépendant du déploiement OVH. Il n’utilise aucun secret de production. Base CI : `phoenix_ci`.
+
+Commit de code `0053086c7b170e1d7c5b28e6f141cf00fbf1480f`, exécutions réelles réussies le 20 décembre 2026 vers 20:26–20:28 (heure de Paris) :
+
+- run pull request `50669506281`, job `156350094944` : migrations 0 à 9, backend 192/192, frontend 44/44, mobile-agent 6/6, builds frontend et mobile succès ;
+- run push `50669498979`, job `156350070881` : mêmes résultats.
+
+La CI du HEAD `9a63574` et du HEAD documentaire sera consignée après exécution GitHub.
 
 ## 34. Essais physiques réalisés
 
@@ -180,6 +198,7 @@ Tous les essais iOS et Android listés dans `docs/LOT7-ESSAIS.md` : **NON TESTÉ
 - File locale inutile sans réseau
 - `/health` insuffisant comme surveillance
 - Volume GPS quotidien non démontré
+- Escalade PTI traitée par lots de 200 alertes, plus anciennes d’abord
 
 ## 37. Risques résiduels
 
@@ -190,6 +209,7 @@ Tous les essais iOS et Android listés dans `docs/LOT7-ESSAIS.md` : **NON TESTÉ
 - Disponibilité non mesurée
 - Faux positifs / faux négatifs des capteurs
 - Aucune certification
+- Le DATI ne remplace pas l’organisation des secours ni les autres mesures de prévention
 
 ## 38. Décision motivée
 
