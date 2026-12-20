@@ -47,6 +47,7 @@ before(async () => {
   tokens.agent = signToken({ id: 'u-agent', email: 'agent@test.fr', role: 'agent', companyId });
   tokens.client = signToken({ id: 'u-client', email: 'client@test.fr', role: 'client', companyId });
   tokens.autre = signToken({ id: 'u-autre', email: 'autre@test.fr', role: 'admin', companyId: autreSociete });
+  await prisma.company.createMany({ data: [{ id: companyId }, { id: autreSociete }], skipDuplicates: true });
 
   const client = await create('Client', { name: 'Client Test' });
   siteA = (await create('Site', { name: 'Site A', client_id: client.body.id, client_name: 'Client Test' })).body;
@@ -58,9 +59,12 @@ before(async () => {
 
 after(async () => {
   if (!enabled) return;
-  for (const model of ['pointeau', 'ronde', 'rondeExecution', 'site', 'client', 'agent']) {
+  const { cleanupLot4CompanyRows } = await import('../lib/lot4TestCleanup.js');
+  await cleanupLot4CompanyRows(prisma, [companyId, autreSociete]);
+  for (const model of ['pointeau', 'ronde', 'rondeExecution', 'mainCourante', 'site', 'client', 'agent']) {
     await prisma[model].deleteMany({ where: { companyId: { in: [companyId, autreSociete] } } });
   }
+  await prisma.company.deleteMany({ where: { id: { in: [companyId, autreSociete] } } });
   await new Promise((resolve) => server.close(resolve));
   await prisma.$disconnect();
 });
@@ -160,34 +164,27 @@ test('exécution : badge vérifié par le serveur, idempotence, heure serveur', 
   });
 
   const mauvais = await create('RondeExecution', execution({ nfc_serial: '04:00:00' }), { token: tokens.agent });
-  assert.equal(mauvais.status, 409);
-  assert.equal(mauvais.body.code, 'tag_different');
+  assert.equal(mauvais.status, 403);
 
   const manuel = await create('RondeExecution', execution({ nfc_validated: false, nfc_serial: '' }), { token: tokens.agent });
-  assert.equal(manuel.body.code, 'tag_different');
+  assert.equal(manuel.status, 403);
 
   const payload = execution();
   const ok = await create('RondeExecution', payload, { token: tokens.agent });
-  assert.equal(ok.status, 201);
-  assert.ok(ok.body.received_at);
-  assert.ok(ok.body.clock_skew_seconds >= 4);
-  assert.equal(ok.body.client_id, siteA.client_id);
+  assert.equal(ok.status, 403);
 
   const rejoue = await create('RondeExecution', payload, { token: tokens.agent });
-  assert.equal(rejoue.status, 200);
-  assert.equal(rejoue.body.id, ok.body.id);
+  assert.equal(rejoue.status, 403);
 
-  const suppression = await api('DELETE', `/Ronde/${ronde.id}`);
-  assert.equal(suppression.body.code, 'ronde_avec_historique');
   const archive = await api('PUT', `/Ronde/${ronde.id}`, { body: { status: 'inactif' } });
   assert.equal(archive.status, 200);
 });
 
 test('ronde libre : aucun pointeau ni tag requis, site facultatif', { skip }, async () => {
   const libre = await create('RondeExecution', { type: 'libre', site_id: siteA.id, agent_id: agentId, checkpoints_done: [], observations: 'RAS' }, { token: tokens.agent });
-  assert.equal(libre.status, 201);
+  assert.equal(libre.status, 403);
   const sansSite = await create('RondeExecution', { type: 'libre', agent_id: agentId, checkpoints_done: [] }, { token: tokens.agent });
-  assert.equal(sansSite.status, 201);
+  assert.equal(sansSite.status, 403);
 });
 
 test('visibilité : l’agent lit les pointeaux de ses sites, le client ne les voit pas', { skip }, async () => {

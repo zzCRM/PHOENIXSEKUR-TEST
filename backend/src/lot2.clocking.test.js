@@ -110,6 +110,8 @@ before(async () => {
 after(async () => {
   if (!enabled) return;
   const companies = [companyA, companyB];
+  const { cleanupLot4CompanyRows } = await import('./lib/lot4TestCleanup.js');
+  await cleanupLot4CompanyRows(prisma, companies);
   await prisma.clockingIdempotency.deleteMany({ where: { companyId: { in: companies } } });
   await prisma.serviceGpsPoint.deleteMany({ where: { companyId: { in: companies } } });
   await prisma.serviceExtension.deleteMany({ where: { companyId: { in: companies } } });

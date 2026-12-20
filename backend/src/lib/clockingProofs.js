@@ -14,6 +14,19 @@ function requiredKinds(policy) {
   return kinds;
 }
 
+function imperativeKinds(policy) {
+  const kinds = [];
+  const gpsRequiredNow = policy.gpsRequired === true || policy.geofenceRequired === true;
+  const gpsImperative = gpsRequiredNow && (
+    policy.geofenceRequired === true
+    || policy.mandatory?.gpsRequired === true
+    || policy.mandatory?.geofenceRequired === true
+    || policy.blockOutsideGeofence !== false
+  );
+  if (gpsImperative) kinds.push('gps');
+  return kinds;
+}
+
 function groupSatisfied(group, results) {
   const logic = group.logic === 'OR' ? 'OR' : 'AND';
   const kinds = group.kinds || [];
@@ -76,6 +89,15 @@ export async function verifyClockingProofs({
     results.gps = verifyGpsProof({ policy: effective, site, geofence, proofs, previousPoint });
   }
 
+  for (const kind of imperativeKinds(effective)) {
+    if (!results[kind]?.ok) {
+      const failed = results[kind];
+      if (failed) return refuse(failed.code, failed.reason, { gps: results.gps || null });
+      return refuse('preuve_insuffisante', 'Une preuve impérative ne peut pas être remplacée par une combinaison OR.');
+    }
+    verified.push({ kind, result: 'verified', details: results[kind] });
+  }
+
   const groups = Array.isArray(effective.proofGroups) && effective.proofGroups.length
     ? effective.proofGroups
     : [{ logic: effective.proofLogic || 'AND', kinds: requiredKinds(effective) }];
@@ -83,7 +105,9 @@ export async function verifyClockingProofs({
   for (const group of groups) {
     if (groupSatisfied(group, results)) {
       for (const kind of group.kinds || []) {
-        if (results[kind]?.ok) verified.push({ kind, result: 'verified', details: results[kind] });
+        if (results[kind]?.ok && !verified.some((item) => item.kind === kind)) {
+          verified.push({ kind, result: 'verified', details: results[kind] });
+        }
       }
       continue;
     }

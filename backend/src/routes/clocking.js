@@ -196,6 +196,23 @@ router.post('/qr/:id/deactivate', async (req, res) => {
   }
 });
 
+router.get('/posts', async (req, res) => {
+  try {
+    requireStaff(req.user);
+    const posts = await prisma.securityPost.findMany({
+      where: { companyId: req.user.companyId },
+      orderBy: { id: 'asc' },
+    });
+    res.json(posts.map((post) => ({
+      id: post.id,
+      site_id: post.siteId,
+      name: post.name,
+    })));
+  } catch (err) {
+    send(res, err);
+  }
+});
+
 router.post('/posts/:postId/policy', async (req, res) => {
   try {
     requireStaff(req.user);

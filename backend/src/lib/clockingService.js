@@ -6,6 +6,8 @@ import { verifyClockingProofs } from './clockingProofs.js';
 import { consumeChallenge, issueChallenge } from './proofChallenge.js';
 import { evaluateSchedule, plannedWindow } from './clockingTime.js';
 import { assertLocalTestDatabase } from './localDbGuard.js';
+import { recordAutomaticEvent } from './logbookService.js';
+import { missingRequiredAcknowledgements } from './instructionService.js';
 
 export const ACTIVE_STATUSES = ['pending', 'derogation_pending', 'open', 'paused'];
 
@@ -410,6 +412,12 @@ export async function startService(user, body = {}) {
   if (policy.valid === false) {
     throw new ClockingError('politique_invalide', (policy.validationErrors || []).join(' ') || 'Politique invalide.', 403);
   }
+  if (policy.requireInstructionAck) {
+    const missing = await missingRequiredAcknowledgements(companyId, agent.id, site.id, post?.id);
+    if (missing.length) {
+      throw new ClockingError('consigne_non_lue', 'Une consigne obligatoire n’a pas d’accusé de lecture serveur.', 403);
+    }
+  }
 
   const storedFile = await findStoredPhoto(companyId, user.sub, body.photo_url);
   if (body.photo_url && storedFile && storedFile.uploadedById !== user.sub) {
@@ -531,6 +539,31 @@ export async function startService(user, body = {}) {
         proofs: proofCheck.verified,
         reason: body.reason || null,
       });
+      if (status === 'open') {
+        await recordAutomaticEvent(tx, user, {
+          sourceKey: `clocking:${session.id}:start`,
+          category: 'debut_service',
+          description: 'Prise de service',
+          agentId: agent.id,
+          siteId: site.id,
+          postId: post?.id || null,
+          sessionId: session.id,
+          sourceType: 'ServiceSession',
+          sourceId: session.id,
+        });
+      }
+      if (status === 'derogation_pending') {
+        await recordAutomaticEvent(tx, user, {
+          sourceKey: `clocking:${session.id}:derogation`,
+          category: 'derogation',
+          description: body.reason || 'Dérogation demandée',
+          agentId: agent.id,
+          siteId: site.id,
+          sessionId: session.id,
+          sourceType: 'ServiceSession',
+          sourceId: session.id,
+        });
+      }
       const response = publicSession(session);
       await tx.clockingIdempotency.update({
         where: {
@@ -597,6 +630,16 @@ export async function startPause(user, sessionId, body = {}) {
     const updated = await tx.serviceSession.update({ where: { id: session.id }, data: { status: 'paused' } });
     await writeProjection(tx, updated, { pauseStartedAt: pause.startedAt.toISOString() });
     await audit(tx, user, 'clocking_pause_start', updated, { result: 'paused' });
+    await recordAutomaticEvent(tx, user, {
+      sourceKey: `clocking:${updated.id}:pause:${pause.id}`,
+      category: 'debut_pause',
+      description: 'Début de pause',
+      agentId: updated.agentId,
+      siteId: updated.siteId,
+      sessionId: updated.id,
+      sourceType: 'ServicePause',
+      sourceId: pause.id,
+    });
     return { session: updated, extra: { pauseStartedAt: pause.startedAt.toISOString() } };
   });
 }
@@ -612,6 +655,16 @@ export async function endPause(user, sessionId, body = {}) {
     const updated = await tx.serviceSession.update({ where: { id: session.id }, data: { status: 'open' } });
     await writeProjection(tx, updated, { pauseStartedAt: null });
     await audit(tx, user, 'clocking_pause_end', updated, { result: 'open' });
+    await recordAutomaticEvent(tx, user, {
+      sourceKey: `clocking:${updated.id}:resume:${pause.id}`,
+      category: 'reprise_service',
+      description: 'Reprise de service',
+      agentId: updated.agentId,
+      siteId: updated.siteId,
+      sessionId: updated.id,
+      sourceType: 'ServicePause',
+      sourceId: pause.id,
+    });
     return { session: updated };
   });
 }
@@ -663,6 +716,16 @@ export async function endService(user, sessionId, body = {}) {
     });
     await writeProjection(tx, updated);
     await audit(tx, user, 'clocking_end', updated, { result: 'closed', proofs: proofCheck.verified });
+    await recordAutomaticEvent(tx, user, {
+      sourceKey: `clocking:${updated.id}:end`,
+      category: 'fin_service',
+      description: 'Fin de service',
+      agentId: updated.agentId,
+      siteId: updated.siteId,
+      sessionId: updated.id,
+      sourceType: 'ServiceSession',
+      sourceId: updated.id,
+    });
     return { session: updated };
   });
 }
@@ -732,6 +795,16 @@ export async function correctService(user, sessionId, body = {}) {
       },
     });
     await audit(tx, user, 'clocking_correction', session, { result: session.status, reason: body.reason });
+    await recordAutomaticEvent(tx, user, {
+      sourceKey: `clocking:${session.id}:correction:${body.idempotency_key || body.reason}`,
+      category: 'correction',
+      description: String(body.reason).trim(),
+      agentId: session.agentId,
+      siteId: session.siteId,
+      sessionId: session.id,
+      sourceType: 'ServiceSession',
+      sourceId: session.id,
+    });
     return { session };
   });
 }
@@ -781,6 +854,16 @@ export async function extendService(user, sessionId, body = {}) {
     });
     await writeProjection(tx, updated, { fields: { prolongation_motif: String(body.reason).trim(), planned_end_at: plannedEndAt.toISOString() } });
     await audit(tx, user, 'clocking_extend', updated, { result: updated.status, reason: body.reason });
+    await recordAutomaticEvent(tx, user, {
+      sourceKey: `clocking:${updated.id}:extend:${plannedEndAt.toISOString()}`,
+      category: 'prolongation',
+      description: String(body.reason).trim(),
+      agentId: updated.agentId,
+      siteId: updated.siteId,
+      sessionId: updated.id,
+      sourceType: 'ServiceSession',
+      sourceId: updated.id,
+    });
     return { session: updated };
   });
 }

@@ -84,7 +84,16 @@ export default function EspaceClient() {
   });
   const { data: mainCourante = [] } = useQuery({
     queryKey: ['main_courante', companyId],
-    queryFn: () => base44.entities.MainCourante.filter({ company_id: companyId }, '-date', 500),
+    queryFn: async () => {
+      const { logbookApi } = await import('@/api/logbookClient');
+      const rows = await logbookApi.events();
+      return rows.map((event) => ({
+        ...event,
+        content: event.description,
+        date: String(event.occurred_at || event.server_at || '').slice(0, 10),
+        event_type: event.category,
+      }));
+    },
     enabled: !!companyId && canMainCourante,
   });
   const { data: docs = [] } = useQuery({

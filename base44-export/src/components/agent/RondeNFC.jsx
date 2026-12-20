@@ -16,14 +16,18 @@ import {
   matchScan,
   newRunId,
 } from '@/lib/rondeExecution';
+import { roundsApi, roundKey } from '@/api/roundsClient';
+import { enqueueJournalItem, flushJournalQueue, QUEUE_STATES } from '@/lib/journalOfflineQueue';
 
 export const rondeOutbox = () => createRondeOutbox(window.localStorage);
 
 export function flushRondeOutbox() {
-  return rondeOutbox().flush((item) => base44.entities[item.entity].create({
-    ...item.data,
-    client_sent_at: new Date().toISOString(),
-  }));
+  return flushJournalQueue(async (item) => {
+    if (item.kind === 'round_scan') return roundsApi.scan(item.run_id, item.payload);
+    if (item.kind === 'round_finish') return roundsApi.finish(item.run_id, item.payload);
+    if (item.kind === 'round_start') return roundsApi.start(item.payload);
+    throw new Error('Opération de ronde inconnue');
+  });
 }
 
 function readPosition() {
@@ -63,6 +67,8 @@ export default function RondeNFC({ ronde, currentService, companyId, agentId, ag
   const [scanError, setScanError] = useState('');
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState(null);
+  const [serverRun, setServerRun] = useState(initial?.serverRun || null);
+  const [pendingIds, setPendingIds] = useState(initial?.pendingIds || []);
   const { supported, scan, stop } = useNfcScan();
   const mounted = useRef(true);
 
@@ -71,9 +77,26 @@ export default function RondeNFC({ ronde, currentService, companyId, agentId, ag
   useEffect(() => {
     if (result) return;
     window.localStorage.setItem(draftKey, JSON.stringify({
-      runId, startedAt: startedAt.toISOString(), done, skipped, controles, extraAnomalies, observations,
+      runId, startedAt: startedAt.toISOString(), done, skipped, controles, extraAnomalies, observations, serverRun, pendingIds,
     }));
-  }, [draftKey, runId, startedAt, done, skipped, controles, extraAnomalies, observations, result]);
+  }, [draftKey, runId, startedAt, done, skipped, controles, extraAnomalies, observations, result, serverRun, pendingIds]);
+
+  useEffect(() => {
+    if (serverRun?.id) return;
+    const payload = {
+      free: libre,
+      type: libre ? 'libre' : undefined,
+      template_id: ronde.round_template_id,
+      site_id: ronde.site_id,
+      idempotency_key: roundKey(`start:${runId}`),
+    };
+    roundsApi.start(payload)
+      .then((run) => { if (mounted.current) setServerRun(run); })
+      .catch((error) => {
+        enqueueJournalItem({ client_event_id: `start:${runId}`, kind: 'round_start', payload });
+        setScanError(error.message || 'Démarrage en attente de confirmation serveur');
+      });
+  }, [libre, ronde.round_template_id, ronde.site_id, runId, serverRun?.id]);
 
   const isDone = (cpId) => done.some((entry) => entry.checkpoint_id === cpId);
   const handled = done.length + skipped.length;
@@ -98,19 +121,37 @@ export default function RondeNFC({ ronde, currentService, companyId, agentId, ag
         const scannedAt = new Date();
         const position = await readPosition();
         const distance = distanceMeters(position, cp);
-        setDone((prev) => (prev.some((entry) => entry.checkpoint_id === cp.id) ? prev : [...prev, {
-          pointeau_id: cp.pointeau_id || cp.id,
+        const payload = {
           checkpoint_id: cp.id,
-          checkpoint_name: cp.name || cp.id,
-          time: hm(scannedAt),
-          scanned_at: scannedAt.toISOString(),
-          note: '',
-          anomaly: false,
-          nfc_validated: true,
-          nfc_serial: serial,
+          pointeau_id: cp.pointeau_id || cp.id,
+          nfc_tag_id: serial,
+          nfc_source: 'browser_declared',
+          captured_at: scannedAt.toISOString(),
+          idempotency_key: roundKey(`scan:${runId}:${cp.id}`),
           ...position,
-          ...(distance !== null ? { gps_distance_m: distance } : {}),
-        }]));
+        };
+        try {
+          if (!serverRun?.id) throw Object.assign(new Error('Ronde non confirmée par le serveur'), { status: 503 });
+          await roundsApi.scan(serverRun.id, payload);
+          setDone((prev) => (prev.some((entry) => entry.checkpoint_id === cp.id) ? prev : [...prev, {
+            pointeau_id: cp.pointeau_id || cp.id,
+            checkpoint_id: cp.id,
+            checkpoint_name: cp.name || cp.id,
+            time: hm(scannedAt),
+            scanned_at: scannedAt.toISOString(),
+            note: '',
+            anomaly: false,
+            nfc_validated: true,
+            nfc_serial: serial,
+            server_confirmed: true,
+            ...position,
+            ...(distance !== null ? { gps_distance_m: distance } : {}),
+          }]));
+        } catch (error) {
+          enqueueJournalItem({ client_event_id: `scan:${runId}:${cp.id}`, kind: 'round_scan', run_id: serverRun?.id, payload });
+          setPendingIds((prev) => [...prev, cp.id]);
+          setScanError(error.status ? `Scan enregistré localement, en attente serveur : ${error.message}` : 'Scan en attente de transmission');
+        }
         setScanningFor(null);
       })
       .catch((err) => {
@@ -118,24 +159,11 @@ export default function RondeNFC({ ronde, currentService, companyId, agentId, ag
         if (err?.message && !['timeout', 'unsupported'].includes(err.message)) setScanError(err.message);
         else if (err?.message === 'timeout') setScanError('Aucun badge détecté. Rapprochez le tag du dos du téléphone puis réessayez.');
       });
-  }, [checkpoints, done, scan]);
+  }, [checkpoints, done, scan, serverRun, runId]);
 
   const validateManually = async (cp) => {
     if (isDone(cp.id)) return;
-    const scannedAt = new Date();
-    const position = await readPosition();
-    setDone((prev) => [...prev, {
-      pointeau_id: cp.pointeau_id || '',
-      checkpoint_id: cp.id,
-      checkpoint_name: cp.name || cp.id,
-      time: hm(scannedAt),
-      scanned_at: scannedAt.toISOString(),
-      note: '',
-      anomaly: false,
-      nfc_validated: false,
-      nfc_serial: '',
-      ...position,
-    }]);
+    setScanError('La saisie manuelle NFC n’est pas une preuve. Le serveur la refuse.');
   };
 
   const markInaccessible = (cp) => {
@@ -162,19 +190,21 @@ export default function RondeNFC({ ronde, currentService, companyId, agentId, ag
 
   const handleFinish = async () => {
     setLoading(true);
-    const items = buildRunItems({
-      runId, ronde, service: currentService, companyId, agentId, agentName,
-      startedAt, endedAt: new Date(), done, skipped, controles, observations, extraAnomalies,
-    });
-    const outbox = rondeOutbox();
-    outbox.enqueue(items);
-    window.localStorage.removeItem(draftKey);
-    const summary = await flushRondeOutbox();
-    if (!mounted.current) return;
-    const rejected = outbox.rejected().filter((item) => item.runId === runId);
-    setLoading(false);
-    setResult({ ...summary, rejected: rejected.length ? rejected[0].error : '' });
-    if (!rejected.length) setTimeout(() => onFinish?.(), summary.pending ? 2500 : 1500);
+    const payload = { idempotency_key: roundKey(`finish:${runId}`), observations };
+    try {
+      if (!serverRun?.id) throw Object.assign(new Error('Ronde non confirmée par le serveur'), { status: 503 });
+      const finished = await roundsApi.finish(serverRun.id, payload);
+      window.localStorage.removeItem(draftKey);
+      if (!mounted.current) return;
+      setLoading(false);
+      setResult({ pending: 0, rejected: finished.status === 'incomplete' ? 'Ronde incomplète : elle n’est pas présentée comme complète.' : '' });
+      if (finished.status === 'terminee') setTimeout(() => onFinish?.(), 1500);
+    } catch (error) {
+      enqueueJournalItem({ client_event_id: `finish:${runId}`, kind: 'round_finish', run_id: serverRun?.id, payload });
+      if (!mounted.current) return;
+      setLoading(false);
+      setResult({ pending: 1, rejected: '', local: QUEUE_STATES.pending, error: error.message });
+    }
   };
 
   const closeRejected = () => {

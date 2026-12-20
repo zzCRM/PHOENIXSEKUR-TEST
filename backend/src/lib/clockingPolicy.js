@@ -27,6 +27,7 @@ const BOOL_KEYS = [
   'endNfcRequired',
   'endQrRequired',
   'endPhotoRequired',
+  'requireInstructionAck',
 ];
 
 const NUMBER_KEYS = [
@@ -67,6 +68,7 @@ export const DEFAULT_CLOCKING_POLICY = {
   endNfcRequired: false,
   endQrRequired: false,
   endPhotoRequired: false,
+  requireInstructionAck: false,
   gpsRadiusM: 200,
   gpsMaxAccuracyM: 50,
   gpsMaxAgeSeconds: 60,

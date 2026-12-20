@@ -17,6 +17,7 @@ import StatusBadge from '@/components/shared/StatusBadge';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { useCompany } from '@/lib/useCompany';
+import { roundsApi } from '@/api/roundsClient';
 import {
   findPointeauForLegacyPoint,
   isPointeauUtilisable,
@@ -38,12 +39,36 @@ export default function Rondes() {
   const { data: rondes = [] } = useQuery({ queryKey: ['rondes', companyId], queryFn: () => base44.entities.Ronde.filter({ company_id: companyId }), enabled });
   const { data: sites = [] } = useQuery({ queryKey: ['sites', companyId], queryFn: () => base44.entities.Site.filter({ company_id: companyId }), enabled });
   const { data: pointeaux = [] } = useQuery({ queryKey: ['pointeaux', companyId], queryFn: () => base44.entities.Pointeau.filter({ company_id: companyId }), enabled });
+  const { data: runs = [] } = useQuery({ queryKey: ['round_runs', companyId], queryFn: () => roundsApi.runs(), enabled });
+  const { data: schedules = [] } = useQuery({ queryKey: ['round_schedules', companyId], queryFn: () => roundsApi.schedules(), enabled });
+  const planned = schedules.filter((row) => row.status === 'planifiee' || row.status === 'disponible');
+  const inProgress = runs.filter((run) => run.status === 'en_cours' || run.status === 'suspendue');
+  const finished = runs.filter((run) => run.status === 'terminee');
+  const incomplete = runs.filter((run) => run.status === 'incomplete');
 
   const pointeauxById = useMemo(() => new Map(pointeaux.map((p) => [p.id, p])), [pointeaux]);
 
   const onError = (label) => (error) => toast.error(`${label} : ${error.message || 'Erreur inconnue'}`);
   const createMut = useMutation({
-    mutationFn: (data) => base44.entities.Ronde.create({ ...data, company_id: companyId }),
+    mutationFn: async (data) => {
+      const created = await base44.entities.Ronde.create({ ...data, company_id: companyId });
+      const template = await roundsApi.createTemplate({
+        name: data.name,
+        site_id: data.site_id,
+        planned: data.planifiee === true,
+        mandatory: data.obligatoire === true,
+        ordered: data.ordre_impose === true,
+        directed: data.sens && data.sens !== 'Les deux sens',
+        nfc_required: true,
+        checkpoints: (data.points || []).map((point, index) => ({
+          pointeau_id: point.pointeau_id,
+          name: point.name,
+          required: point.required !== false,
+          sequence: point.ordre || index + 1,
+        })),
+      });
+      return base44.entities.Ronde.update(created.id, { round_template_id: template.id });
+    },
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['rondes'] }); setShowForm(false); toast.success('Ronde créée avec succès'); },
     onError: onError('Échec de la création'),
   });
@@ -83,6 +108,38 @@ export default function Rondes() {
       <PageHeader title="Rondes" subtitle="Tournées de sécurité par site, avec les pointeaux NFC du site" actionLabel="Nouvelle ronde" onAction={() => setShowForm(true)} />
 
       <div className="space-y-4">
+        <Card className="p-4">
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="font-semibold">Exécutions serveur</h2>
+            <Button variant="outline" size="sm" onClick={async () => {
+              const blob = await roundsApi.exportXlsx();
+              const url = URL.createObjectURL(blob);
+              const link = document.createElement('a');
+              link.href = url;
+              link.download = 'rondes.xlsx';
+              link.click();
+            }}>Export Excel</Button>
+          </div>
+          <p className="text-xs text-muted-foreground mb-2">Prévues : {planned.length} · En cours : {inProgress.length} · Terminées : {finished.length} · Incomplètes : {incomplete.length}</p>
+          {planned.map((row) => (
+            <div key={row.id} className="flex items-center justify-between border rounded-lg p-3 mb-2">
+              <p className="text-sm">Ronde prévue · {row.status}</p>
+              <Badge variant="outline">{row.status}</Badge>
+            </div>
+          ))}
+          {runs.length === 0 && planned.length === 0 && <p className="text-sm text-muted-foreground">Aucune ronde exécutée.</p>}
+          <div className="space-y-2">
+            {runs.map((run) => (
+              <div key={run.id} className="flex items-center justify-between border rounded-lg p-3">
+                <div>
+                  <p className="font-medium">{run.status}{run.complete ? '' : ' — non complète'}</p>
+                  <p className="text-xs text-muted-foreground">Validés : {(run.scans || []).filter((scan) => scan.status === 'valide').length} · Restants : {run.remaining ?? 0} · Anomalies : {(run.anomalies || []).length} · Début : {run.started_at ? String(run.started_at).slice(11, 16) : '—'}</p>
+                </div>
+                <Badge variant="outline">{run.status}</Badge>
+              </div>
+            ))}
+          </div>
+        </Card>
         {rondes.length === 0 && (
           <div className="text-center py-16 text-muted-foreground">
             <MapPin className="w-12 h-12 mx-auto mb-3 opacity-30" />
@@ -107,6 +164,28 @@ export default function Rondes() {
                 )}
                 <Badge variant="outline">{rondePointCount(ronde)} points</Badge>
                 <StatusBadge status={ronde.status} />
+                {!ronde.round_template_id && (
+                  <Button variant="outline" size="sm" onClick={async (e) => {
+                    e.stopPropagation();
+                    try {
+                      const template = await roundsApi.createTemplate({
+                        name: ronde.name,
+                        site_id: ronde.site_id,
+                        nfc_required: true,
+                        checkpoints: (ronde.points || []).map((point, index) => ({
+                          pointeau_id: point.pointeau_id,
+                          required: true,
+                          sequence: point.ordre || index + 1,
+                        })),
+                      });
+                      await base44.entities.Ronde.update(ronde.id, { round_template_id: template.id });
+                      qc.invalidateQueries({ queryKey: ['rondes'] });
+                      toast.success('Modèle publié vers le moteur serveur');
+                    } catch (error) {
+                      toast.error(error.message || 'Publication impossible');
+                    }
+                  }}>Publier</Button>
+                )}
                 <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Modifier" onClick={(e) => { e.stopPropagation(); setEditRonde(ronde); }}>
                   <Pencil className="w-4 h-4" />
                 </Button>

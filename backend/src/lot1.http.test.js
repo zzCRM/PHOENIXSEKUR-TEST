@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import express from 'express';
 import { assertLocalTestDatabase } from './lib/localDbGuard.js';
+import { cleanupLot4CompanyRows } from './lib/lot4TestCleanup.js';
 
 const enabled = Boolean(process.env.DATABASE_URL);
 const skip = enabled ? false : 'DATABASE_URL absent';
@@ -71,13 +72,17 @@ before(async () => {
   const siteCompanyB = await api('POST', '/Site', { token: tokens.adminB, body: { name: 'Site société B' } });
   tokens.siteCompanyB = siteCompanyB.body.id;
   tokens.agentBFiche = agentB.body.id;
+  await prisma.company.createMany({ data: [{ id: companyA }, { id: companyB }], skipDuplicates: true });
 });
 
 after(async () => {
   if (!enabled) return;
+  if (prisma.serviceSession) await prisma.serviceSession.deleteMany({ where: { companyId: { in: [companyA, companyB] } } });
+  await cleanupLot4CompanyRows(prisma, [companyA, companyB]);
   for (const model of ['mainCourante', 'mission', 'site', 'client', 'agent', 'auditLog', 'serviceCorrection', 'geolocation', 'companySettings']) {
     if (prisma[model]) await prisma[model].deleteMany({ where: { companyId: { in: [companyA, companyB] } } });
   }
+  await prisma.company.deleteMany({ where: { id: { in: [companyA, companyB] } } });
   if (server) await new Promise((resolve) => server.close(resolve));
   await prisma.$disconnect();
 });
@@ -156,9 +161,23 @@ test('un agent ne corrige pas l’événement d’un collègue et ne supprime pa
 });
 
 test('superviseur sans droit GPS : lecture des positions refusée', { skip }, async () => {
+  await prisma.serviceSession.create({
+    data: {
+      id: `lot1-gps-${companyA}`,
+      companyId: companyA,
+      agentId: agentFiche.id,
+      siteId: siteA.id,
+      status: 'open',
+    },
+  });
+  const outside = await api('POST', '/Geolocation', {
+    token: tokens.adminA,
+    body: { agent_id: 'agent-hors-service', latitude: 48.8, longitude: 2.3 },
+  });
+  assert.equal(outside.status, 403);
   await api('POST', '/Geolocation', {
     token: tokens.adminA,
-    body: { agent_id: agentFiche.id, latitude: 48.8, longitude: 2.3 },
+    body: { agent_id: agentFiche.id, service_id: `lot1-gps-${companyA}`, latitude: 48.8, longitude: 2.3 },
   });
   const list = await api('GET', '/Geolocation', { token: tokens.supervisorA });
   assert.equal(list.status, 200);
