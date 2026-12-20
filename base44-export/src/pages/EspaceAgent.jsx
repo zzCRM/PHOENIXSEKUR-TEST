@@ -31,6 +31,8 @@ import { normalizeDateKey, isMissionVisibleToAgent } from '@/lib/recurrenceExpan
 import { mergeAgentDroits, assignedSiteIds, accountDisplayName } from '@/lib/agentPortal';
 import PlanningMapView from '@/components/planning/PlanningMapView';
 import { canStartPlannedService, isServiceOverdue } from '@/lib/serviceStartRules';
+import { clockingApi } from '@/api/clockingClient';
+import { markOfflineSynced, readOfflineQueue } from '@/lib/clockingOfflineQueue';
 import { RUN_STATUS_META, resolveEmergencyTel, vacationRunStatus } from '@/lib/vacationStatus';
 import { dialNumber } from '@/lib/ptiAlarm';
 import PtiAgentPanel, { PtiWatchers } from '@/components/agent/PtiAgentPanel';
@@ -407,6 +409,35 @@ export default function EspaceAgent() {
   }, [currentService?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
+    const flushClocking = async () => {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      for (const item of readOfflineQueue().filter((row) => row.status === 'pending')) {
+        try {
+          const challenge = await clockingApi.challenge({
+            site_id: item.payload.site_id,
+            mission_id: item.payload.mission_id,
+            post_id: item.payload.post_id,
+            operation: 'start',
+          });
+          const created = await clockingApi.start({
+            ...item.payload,
+            challenge_id: challenge.challenge_id,
+            nonce: challenge.nonce,
+            idempotency_key: item.client_event_id,
+            offline: true,
+          });
+          markOfflineSynced(item.client_event_id, created.confirmed ? 'confirmed' : (created.status || 'pending'));
+        } catch {
+          markOfflineSynced(item.client_event_id, 'refused');
+        }
+      }
+    };
+    flushClocking();
+    window.addEventListener('online', flushClocking);
+    return () => window.removeEventListener('online', flushClocking);
+  }, []);
+
+  useEffect(() => {
     const flush = () => flushRondeOutbox()
       .then((summary) => {
         if (summary.sent > 0) {
@@ -650,6 +681,7 @@ export default function EspaceAgent() {
                         : 'Demande en attente'}
                   </p>
                   <p>{pendingService.refusal_reason || 'Le serveur n’a pas confirmé la prise de service.'}</p>
+                  <p className="text-xs mt-1">Une demande hors connexion n’est pas un service confirmé.</p>
                 </div>
               )}
               {currentService && (

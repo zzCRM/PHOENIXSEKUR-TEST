@@ -42,8 +42,16 @@ function emailOf(user) {
 }
 
 export function findAgentFiche(user, agents) {
+  const list = agents || [];
+  const byUser = list.filter((agent) => agent.user_id && (agent.user_id === user?.id || agent.user_id === user?.sub));
+  if (byUser.length === 1) return byUser[0];
+  if (byUser.length > 1) return null;
   const email = emailOf(user);
-  return (agents || []).find((agent) => String(agent.email || '').toLowerCase() === email) || null;
+  const byEmail = list.filter((agent) => (
+    String(agent.email || '').toLowerCase() === email
+    && (!agent.user_id || agent.user_id === user?.id || agent.user_id === user?.sub)
+  ));
+  return byEmail.length === 1 ? byEmail[0] : null;
 }
 
 export function findClientFiche(user, clients) {

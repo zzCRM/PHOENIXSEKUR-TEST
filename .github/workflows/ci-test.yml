@@ -43,7 +43,7 @@ jobs:
         run: npx prisma migrate deploy
       - name: Backend syntax
         working-directory: backend
-        run: node --check src/index.js && node --check src/lib/clockingService.js && node --check src/routes/clocking.js
+        run: node --check src/index.js && node --check src/lib/clockingService.js && node --check src/lib/clockingProofs.js && node --check src/lib/geo.js && node --check src/routes/clocking.js
       - name: Backend tests
         working-directory: backend
         run: node --test --test-concurrency=1 src/lib/*.test.js src/routes/*.test.js src/*.test.js src/startupJwt.test.js

@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { CheckCircle2, Camera, MapPin, RotateCcw, AlertCircle, ScanLine } from 'lucide-react';
 import { format } from 'date-fns';
 import NfcScanner from '@/components/nfc/NfcScanner';
-import { resolveFinMode, expectedEndNfc, nfcMatches, isWithinSiteGeofence } from '@/lib/serviceStartRules';
+import { resolveFinMode, expectedEndNfc, nfcMatches } from '@/lib/serviceStartRules';
 import { clockingApi, clockingKey, clearClockingKey } from '@/api/clockingClient';
 
 /** Fin de service certifiée : selfie + NFC ou géofence selon le site. */
@@ -17,6 +17,7 @@ export default function FinDeServicePhoto({ service, companyId, agentId, agentNa
   const [position, setPosition] = useState(null);
   const [cameraError, setCameraError] = useState(null);
   const [nfcTag, setNfcTag] = useState('');
+  const [nfcSource, setNfcSource] = useState('');
   const [gateError, setGateError] = useState('');
   const videoRef = useRef(null);
   const streamRef = useRef(null);
@@ -34,7 +35,12 @@ export default function FinDeServicePhoto({ service, companyId, agentId, agentNa
     startCamera();
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
-        (pos) => setPosition({ latitude: pos.coords.latitude, longitude: pos.coords.longitude }),
+        (pos) => setPosition({
+          latitude: pos.coords.latitude,
+          longitude: pos.coords.longitude,
+          accuracy: pos.coords.accuracy,
+          captured_at: new Date().toISOString(),
+        }),
         () => {},
         { timeout: 10000, enableHighAccuracy: true },
       );
@@ -81,10 +87,8 @@ export default function FinDeServicePhoto({ service, companyId, agentId, agentNa
       if (!nfcTag) return 'Badgez le NFC de fin de service.';
       if (!nfcMatches(expectedNfc, nfcTag)) return 'Badge NFC incorrect pour la fin de service.';
     }
-    if (mode === 'geolocalisation') {
-      if (!position) return 'Géolocalisation en cours…';
-      const geo = isWithinSiteGeofence(position, site);
-      if (!geo.ok) return geo.reason;
+    if (mode === 'geolocalisation' && !position) {
+      return 'Géolocalisation en cours… La confirmation appartient au serveur.';
     }
     return '';
   };
@@ -101,12 +105,21 @@ export default function FinDeServicePhoto({ service, companyId, agentId, agentNa
       const today = format(new Date(), 'yyyy-MM-dd');
 
       const sessionId = service.session_id || service.id;
+      const challenge = await clockingApi.challenge({
+        site_id: service.site_id,
+        post_id: service.post_id || undefined,
+        operation: 'end',
+      });
       const closed = await clockingApi.end(sessionId, {
         photo_url: file_url,
         latitude: position?.latitude,
         longitude: position?.longitude,
+        accuracy_m: position?.accuracy,
         nfc_tag_id: nfcTag || undefined,
-        captured_at: new Date().toISOString(),
+        nfc_source: nfcSource || undefined,
+        challenge_id: challenge.challenge_id,
+        nonce: challenge.nonce,
+        captured_at: position?.captured_at || new Date().toISOString(),
         idempotency_key: clockingKey(`end:${sessionId}`),
       });
       if (closed.status !== 'closed') {
@@ -179,16 +192,16 @@ export default function FinDeServicePhoto({ service, companyId, agentId, agentNa
       {mode === 'nfc' && (
         <div>
           <p className="text-sm font-medium flex items-center gap-2 mb-2"><ScanLine className="w-4 h-4" /> Badge NFC de fin de service</p>
-          <NfcScanner value={nfcTag} onChange={setNfcTag} autoStart compact />
+          <NfcScanner value={nfcTag} onChange={setNfcTag} onSource={setNfcSource} allowManual={false} autoStart compact />
         </div>
       )}
 
       {mode === 'geolocalisation' && (
         <p className="text-xs p-3 rounded-xl bg-muted">
           <MapPin className="w-3.5 h-3.5 inline mr-1" />
-          {position && isWithinSiteGeofence(position, site).ok
-            ? 'Dans le périmètre — fin de service autorisée'
-            : (isWithinSiteGeofence(position || {}, site).reason || 'GPS en cours…')}
+          {position
+            ? `Position lue${position.accuracy != null ? ` · précision ${Math.round(position.accuracy)} m` : ''}. La fin de service sera confirmée uniquement par le serveur.`
+            : 'GPS en cours…'}
         </p>
       )}
 

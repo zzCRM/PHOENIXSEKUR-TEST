@@ -42,8 +42,41 @@ export const clockingApi = {
   current() {
     return clockingFetch('/current', { method: 'GET' });
   },
+  challenge(body) {
+    return clockingFetch('/challenge', { body });
+  },
   start(body) {
     return clockingFetch('/start', { body });
+  },
+  extend(id, body) {
+    return clockingFetch(`/${id}/extend`, { body });
+  },
+  cancel(id, body) {
+    return clockingFetch(`/${id}/cancel`, { body });
+  },
+  position(id, body) {
+    return clockingFetch(`/${id}/positions`, { body });
+  },
+  lastPosition(id) {
+    return clockingFetch(`/${id}/positions/last`, { method: 'GET' });
+  },
+  savePolicy(siteId, body) {
+    return clockingFetch(`/sites/${siteId}/policy`, { body });
+  },
+  saveGeofence(siteId, body) {
+    return clockingFetch(`/sites/${siteId}/geofence`, { body });
+  },
+  issueQr(siteId, body) {
+    return clockingFetch(`/sites/${siteId}/qr`, { body });
+  },
+  revokeQr(id) {
+    return clockingFetch(`/qr/${id}/revoke`, { body: {} });
+  },
+  deactivateQr(id) {
+    return clockingFetch(`/qr/${id}/deactivate`, { body: {} });
+  },
+  savePostPolicy(postId, body) {
+    return clockingFetch(`/posts/${postId}/policy`, { body });
   },
   pauseStart(id, body) {
     return clockingFetch(`/${id}/pause/start`, { body });

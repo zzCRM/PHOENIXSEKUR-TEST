@@ -3,6 +3,7 @@ import { prisma, getEntityDelegate, toApiRecord } from './prisma.js';
 import { writeAuditEvent } from './auditEvent.js';
 import { resolveClockingPolicy } from './clockingPolicy.js';
 import { verifyClockingProofs } from './clockingProofs.js';
+import { consumeChallenge, issueChallenge } from './proofChallenge.js';
 import { evaluateSchedule, plannedWindow } from './clockingTime.js';
 import { assertLocalTestDatabase } from './localDbGuard.js';
 
@@ -28,15 +29,76 @@ function isActiveAgent(record) {
 
 export async function resolveLinkedAgent(user) {
   if (!user?.companyId) throw new ClockingError('societe_requise', 'Société requise.', 403);
+  const link = await prisma.agentUserLink.findUnique({
+    where: { companyId_userId: { companyId: user.companyId, userId: user.sub } },
+  });
   const rows = await getEntityDelegate('Agent').findMany({ where: { companyId: user.companyId } });
   const records = rows.map(toApiRecord);
-  const byUser = records.filter((agent) => agent.user_id && agent.user_id === user.sub);
-  const byEmail = records.filter((agent) => String(agent.email || '').toLowerCase() === emailOf(user));
-  const matches = byUser.length ? byUser : byEmail;
+  let matches = [];
+  if (link) {
+    matches = records.filter((agent) => agent.id === link.agentId);
+  } else {
+    matches = records.filter((agent) => agent.user_id && agent.user_id === user.sub);
+  }
+  if (!matches.length) {
+    const byEmail = records.filter((agent) => String(agent.email || '').toLowerCase() === emailOf(user));
+    if (byEmail.length === 1 && !byEmail[0].user_id) {
+      const agent = byEmail[0];
+      await prisma.agentUserLink.create({
+        data: {
+          id: randomUUID(),
+          companyId: user.companyId,
+          userId: user.sub,
+          agentId: agent.id,
+          linkedBy: user.sub,
+        },
+      }).catch(() => null);
+      const row = await getEntityDelegate('Agent').findUnique({ where: { id: agent.id } });
+      if (row) {
+        await getEntityDelegate('Agent').update({
+          where: { id: agent.id },
+          data: { data: { ...(row.data || {}), user_id: user.sub } },
+        });
+      }
+      matches = [{ ...agent, user_id: user.sub }];
+    } else if (byEmail.length > 1) {
+      throw new ClockingError('fiche_ambigue', 'Plusieurs fiches agent correspondent à cet utilisateur.', 409);
+    }
+  }
   if (!matches.length) throw new ClockingError('fiche_absente', 'Aucune fiche agent liée à cet utilisateur.', 403);
   if (matches.length > 1) throw new ClockingError('fiche_ambigue', 'Plusieurs fiches agent correspondent à cet utilisateur.', 409);
   if (!isActiveAgent(matches[0])) throw new ClockingError('agent_inactif', 'La fiche agent n’est pas active.', 403);
   return matches[0];
+}
+
+async function expirePendingSessions(companyId, agentId) {
+  const now = new Date();
+  const expired = await prisma.serviceSession.findMany({
+    where: {
+      companyId,
+      agentId,
+      status: { in: ['pending', 'derogation_pending'] },
+      pendingExpiresAt: { lte: now },
+    },
+  });
+  for (const session of expired) {
+    await prisma.$transaction(async (tx) => {
+      const updated = await tx.serviceSession.update({
+        where: { id: session.id },
+        data: { status: 'refused', refusalReason: 'Demande expirée.' },
+      });
+      await writeProjection(tx, updated);
+      await writeAuditEvent(tx, {
+        companyId,
+        actorId: session.actorUserId,
+        action: 'clocking_pending_expired',
+        targetType: 'ServiceSession',
+        targetId: session.id,
+        reason: 'Demande expirée.',
+        after: { status: 'refused', policyVersion: session.policyVersion },
+      });
+    });
+  }
 }
 
 async function loadSite(companyId, siteId) {
@@ -333,26 +395,63 @@ export async function startService(user, body = {}) {
     }
   }
 
+  await expirePendingSessions(companyId, agent.id);
+
   const historical = await historicalOpenBlock(companyId, agent.id);
   if (historical) {
-    throw new ClockingError('service_historique_ouvert', 'Un ancien service ouvert doit être traité avant toute nouvelle prise.', 409);
+    const regularized = await prisma.historicalRegularization.findUnique({
+      where: { companyId_priseId: { companyId, priseId: historical.id } },
+    });
+    if (!regularized) {
+      throw new ClockingError('service_historique_ouvert', 'Un ancien service ouvert doit être traité avant toute nouvelle prise.', 409);
+    }
+  }
+
+  if (policy.valid === false) {
+    throw new ClockingError('politique_invalide', (policy.validationErrors || []).join(' ') || 'Politique invalide.', 403);
   }
 
   const storedFile = await findStoredPhoto(companyId, user.sub, body.photo_url);
-  const proofCheck = verifyClockingProofs({ policy, site, proofs: body, storedFile, moment: 'start' });
-  if (!proofCheck.ok) throw new ClockingError(proofCheck.code, proofCheck.reason, 403);
+  if (body.photo_url && storedFile && storedFile.uploadedById !== user.sub) {
+    throw new ClockingError('preuve_personnelle_interdite', 'Un administrateur ne peut pas créer une preuve de présence personnelle fictive.', 403);
+  }
+  const geofence = await prisma.siteGeofence.findUnique({
+    where: { companyId_siteId: { companyId, siteId: site.id } },
+  });
+  const previousPoint = await prisma.serviceGpsPoint.findFirst({
+    where: { companyId, agentId: agent.id },
+    orderBy: { capturedAt: 'desc' },
+  });
+  const proofCheck = await verifyClockingProofs({
+    policy,
+    site,
+    proofs: body,
+    storedFile,
+    moment: 'start',
+    companyId,
+    postId: post?.id,
+    geofence,
+    previousPoint,
+  });
+  const derogationRequested = body.request_derogation === true;
+  if (derogationRequested) {
+    if (!policy.derogationAllowed) throw new ClockingError('derogation_interdite', 'Dérogation interdite par la politique.', 403);
+    if (!String(body.reason || '').trim()) throw new ClockingError('motif_requis', 'Une dérogation exige un motif.', 400);
+  }
+  if (!proofCheck.ok && !derogationRequested) {
+    throw new ClockingError(proofCheck.code, proofCheck.reason, 403, proofCheck.gps || undefined);
+  }
 
   const offline = body.offline === true;
   if (offline && !policy.offlinePendingAllowed) {
     throw new ClockingError('hors_connexion_interdit', 'Une demande hors connexion n’est pas autorisée.', 403);
   }
-  if (body.request_derogation === true) {
-    if (!policy.derogationAllowed) throw new ClockingError('derogation_interdite', 'Dérogation interdite par la politique.', 403);
-    if (!String(body.reason || '').trim()) throw new ClockingError('motif_requis', 'Une dérogation exige un motif.', 400);
-  }
 
-  const status = offline ? 'pending' : body.request_derogation === true ? 'derogation_pending' : 'open';
+  const status = offline ? 'pending' : derogationRequested || !proofCheck.ok ? 'derogation_pending' : 'open';
   const sessionId = randomUUID();
+  const pendingExpiresAt = status === 'pending' || status === 'derogation_pending'
+    ? new Date(Date.now() + (policy.pendingTtlMinutes || 30) * 60 * 1000)
+    : null;
 
   try {
     return await prisma.$transaction(async (tx) => {
@@ -365,6 +464,21 @@ export async function startService(user, body = {}) {
         response: {},
       });
       if (replay) return replay;
+
+      if (policy.requireNonce || policy.requireAntiReplay) {
+        const consumed = await consumeChallenge(tx, {
+          challengeId: body.challenge_id,
+          nonce: body.nonce,
+          companyId,
+          userId: user.sub,
+          agentId: agent.id,
+          siteId: site.id,
+          postId: post?.id || null,
+          operation: 'start',
+          policyVersion: policy.version,
+        });
+        if (!consumed.ok) throw new ClockingError(consumed.code, consumed.reason, 403);
+      }
 
       const session = await tx.serviceSession.create({
         data: {
@@ -380,8 +494,9 @@ export async function startService(user, body = {}) {
           status,
           policySnapshot: policy,
           policyVersion: policy.version,
-          refusalReason: null,
+          refusalReason: !proofCheck.ok ? proofCheck.reason : null,
           capturedAt: body.captured_at ? new Date(body.captured_at) : null,
+          pendingExpiresAt,
         },
       });
       for (const proof of proofCheck.verified) {
@@ -392,7 +507,21 @@ export async function startService(user, body = {}) {
             sessionId: session.id,
             kind: proof.kind,
             capturedAt: body.captured_at ? new Date(body.captured_at) : new Date(),
-            payload: { result: proof.result },
+            payload: { result: proof.result, assurance: proof.details?.assurance || null },
+            sha256: proof.details?.sha256 || null,
+            challengeId: body.challenge_id || null,
+          },
+        });
+      }
+      if (proofCheck.verified.some((proof) => proof.kind === 'qr' && proof.details?.credential?.id)) {
+        const qr = proofCheck.verified.find((proof) => proof.kind === 'qr');
+        await tx.siteQrUsage.create({
+          data: {
+            id: randomUUID(),
+            companyId,
+            credentialId: qr.details.credential.id,
+            sessionId: session.id,
+            actorId: user.sub,
           },
         });
       }
@@ -492,11 +621,42 @@ export async function endService(user, sessionId, body = {}) {
     if (session.status === 'closed') return { session };
     if (session.status === 'paused') throw new ClockingError('fin_pendant_pause', 'Terminez la pause avant de clôturer le service.', 409);
     if (session.status !== 'open') throw new ClockingError('transition_interdite', 'Seul un service ouvert peut être clôturé.', 409);
+    const linked = await resolveLinkedAgent(user).catch(() => null);
+    const personal = linked && linked.id === session.agentId;
+    if (!personal) {
+      throw new ClockingError('preuve_personnelle_interdite', 'Une fin de service personnelle ne peut pas être simulée par un autre acteur.', 403);
+    }
     const site = await loadSite(session.companyId, session.siteId);
     const policy = session.policySnapshot || {};
     const storedFile = await findStoredPhoto(session.companyId, user.sub, body.photo_url);
-    const proofCheck = verifyClockingProofs({ policy, site: site || {}, proofs: body, storedFile, moment: 'end' });
+    const geofence = session.siteId
+      ? await prisma.siteGeofence.findUnique({ where: { companyId_siteId: { companyId: session.companyId, siteId: session.siteId } } })
+      : null;
+    const proofCheck = await verifyClockingProofs({
+      policy,
+      site: site || {},
+      proofs: body,
+      storedFile,
+      moment: 'end',
+      companyId: session.companyId,
+      postId: session.postId,
+      geofence,
+    });
     if (!proofCheck.ok) throw new ClockingError(proofCheck.code, proofCheck.reason, 403);
+    if ((policy.requireNonce || policy.requireAntiReplay) && (policy.endGpsRequired || policy.endNfcRequired || policy.endQrRequired || policy.endPhotoRequired)) {
+      const consumed = await consumeChallenge(tx, {
+        challengeId: body.challenge_id,
+        nonce: body.nonce,
+        companyId: session.companyId,
+        userId: user.sub,
+        agentId: session.agentId,
+        siteId: session.siteId,
+        postId: session.postId || null,
+        operation: 'end',
+        policyVersion: session.policyVersion,
+      });
+      if (!consumed.ok) throw new ClockingError(consumed.code, consumed.reason, 403);
+    }
     const updated = await tx.serviceSession.update({
       where: { id: session.id },
       data: { status: 'closed', closedAt: new Date() },
@@ -576,8 +736,118 @@ export async function correctService(user, sessionId, body = {}) {
   });
 }
 
+export async function prepareChallenge(user, body = {}) {
+  const { agent } = await prepareStart(user, body);
+  const site = await loadSite(user.companyId, body.site_id);
+  if (!site) throw new ClockingError('site_non_autorise', 'Site non autorisé.', 403);
+  const policies = await loadPolicies(user.companyId, site.id, body.post_id);
+  const policy = resolveClockingPolicy({ site, ...policies });
+  if (policy.valid === false) throw new ClockingError('politique_invalide', (policy.validationErrors || []).join(' '), 403);
+  return issueChallenge({
+    companyId: user.companyId,
+    userId: user.sub,
+    agentId: agent.id,
+    siteId: site.id,
+    postId: body.post_id || null,
+    vacationId: body.vacation_id || body.mission_id || null,
+    operation: body.operation === 'end' ? 'end' : 'start',
+    policyVersion: policy.version,
+    ttlSeconds: policy.challengeTtlSeconds || 300,
+  });
+}
+
+export async function extendService(user, sessionId, body = {}) {
+  if (!String(body.reason || '').trim()) throw new ClockingError('motif_requis', 'Une prolongation exige un motif.', 400);
+  if (!body.planned_end_at) throw new ClockingError('heure_requise', 'Une heure prévisionnelle est requise.', 400);
+  return transition(user, sessionId, 'extend', body, async (tx, session) => {
+    if (!['open', 'paused'].includes(session.status)) {
+      throw new ClockingError('transition_interdite', 'Seul un service en cours peut être prolongé.', 409);
+    }
+    const plannedEndAt = new Date(body.planned_end_at);
+    if (Number.isNaN(plannedEndAt.getTime())) throw new ClockingError('heure_requise', 'Heure prévisionnelle invalide.', 400);
+    await tx.serviceExtension.create({
+      data: {
+        id: randomUUID(),
+        companyId: session.companyId,
+        sessionId: session.id,
+        authorId: user.sub,
+        reason: String(body.reason).trim(),
+        plannedEndAt,
+      },
+    });
+    const updated = await tx.serviceSession.update({
+      where: { id: session.id },
+      data: { plannedEndAt },
+    });
+    await writeProjection(tx, updated, { fields: { prolongation_motif: String(body.reason).trim(), planned_end_at: plannedEndAt.toISOString() } });
+    await audit(tx, user, 'clocking_extend', updated, { result: updated.status, reason: body.reason });
+    return { session: updated };
+  });
+}
+
+export async function cancelPending(user, sessionId, body = {}) {
+  return transition(user, sessionId, 'cancel', body, async (tx, session) => {
+    if (!['pending', 'derogation_pending'].includes(session.status)) {
+      throw new ClockingError('transition_interdite', 'Seule une demande en attente peut être annulée.', 409);
+    }
+    const updated = await tx.serviceSession.update({
+      where: { id: session.id },
+      data: { status: 'refused', refusalReason: String(body.reason || 'Demande annulée.') },
+    });
+    await writeProjection(tx, updated);
+    await audit(tx, user, 'clocking_cancel', updated, { result: 'refused', reason: body.reason || 'annulation' });
+    return { session: updated };
+  });
+}
+
+export async function regularizeHistorical(user, priseId, body = {}) {
+  if (!['admin', 'supervisor', 'superadmin'].includes(user.role)) {
+    throw new ClockingError('regularisation_non_habilitee', 'Régularisation réservée à un responsable.', 403);
+  }
+  if (!String(body.reason || '').trim()) throw new ClockingError('motif_requis', 'Une régularisation exige un motif.', 400);
+  const row = await prisma.priseDeService.findUnique({ where: { id: String(priseId) } });
+  if (!row || row.companyId !== user.companyId) throw new ClockingError('service_introuvable', 'Service historique introuvable.', 404);
+  const record = toApiRecord(row);
+  if (record.session_id) throw new ClockingError('deja_moteur', 'Ce service relève déjà du moteur.', 409);
+  return prisma.$transaction(async (tx) => {
+    await tx.historicalRegularization.create({
+      data: {
+        id: randomUUID(),
+        companyId: user.companyId,
+        priseId: row.id,
+        authorId: user.sub,
+        reason: String(body.reason).trim(),
+      },
+    });
+    await tx.priseDeService.update({
+      where: { id: row.id },
+      data: {
+        data: {
+          ...(row.data || {}),
+          status: 'termine',
+          statut: 'termine',
+          regularized: true,
+          regularization_reason: String(body.reason).trim(),
+        },
+      },
+    });
+    await writeAuditEvent(tx, {
+      companyId: user.companyId,
+      actorId: user.sub,
+      actorEmail: user.email,
+      action: 'clocking_historical_regularize',
+      targetType: 'PriseDeService',
+      targetId: row.id,
+      reason: body.reason,
+      after: { priseId: row.id, agent_id: record.agent_id || null },
+    });
+    return { id: row.id, regularized: true };
+  });
+}
+
 export async function currentService(user) {
   const agent = await resolveLinkedAgent(user);
+  await expirePendingSessions(user.companyId, agent.id);
   const session = await prisma.serviceSession.findFirst({
     where: { companyId: user.companyId, agentId: agent.id, status: { in: ACTIVE_STATUSES } },
     orderBy: { openedAt: 'desc' },
