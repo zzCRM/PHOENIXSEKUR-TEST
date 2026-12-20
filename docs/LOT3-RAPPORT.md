@@ -17,8 +17,9 @@ Légende utilisée ci-dessous : **implémenté**, **testé**, **préparé**, **n
 
 ## 2. Commit final
 
-- Commit de code du lot : `d8a13a2eaab6cd6965a2493b8aae26b4f1d9b777`
-- Commit final de la branche : HEAD publié de `cursor/lot3-preuves-presence-0ef1`, y compris le test de rejeu NFC et cette mise à jour du rapport.
+- Commit de code : `d8a13a2eaab6cd6965a2493b8aae26b4f1d9b777`
+- Commit validé par la CI, avec le test de rejeu NFC et le rapport : `df4bfb55a103eb004c616d28f91294136eaf7257`
+- Commit final de la branche : HEAD publié de `cursor/lot3-preuves-presence-0ef1`, y compris la consignation de cette CI.
 
 ## 3. Fichiers modifiés
 
@@ -267,7 +268,12 @@ Commit de code `d8a13a2eaab6cd6965a2493b8aae26b4f1d9b777`, exécutions réelles 
 - run push `50623223825`, job `156205350973` : migrations, backend 146/146, frontend 43/43, build frontend succès ;
 - run pull request `50623235379`, job `156205388253` : mêmes résultats.
 
-La CI du HEAD final de cette mise à jour sera celle du commit publié avec ce rapport.
+HEAD `df4bfb55a103eb004c616d28f91294136eaf7257`, exécutions réelles réussies le 20 décembre 2026 vers 13:15 (heure de Paris) :
+
+- run push `50623649280`, job `156206667324` : migrations, backend 146/146, frontend 43/43, build frontend succès ;
+- run pull request `50623653275`, job `156206679249` : mêmes résultats.
+
+La CI de test du lot 3 est validée sur ce HEAD. Cette validation n’autorise aucun déploiement.
 
 ## 21. Limites techniques des preuves
 
