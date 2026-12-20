@@ -14,7 +14,8 @@ Légende : **implémenté**, **testé**, **préparé**, **simulé**, **NON TEST�
 
 ## 2. Commit final
 
-Le commit de code du lot 6 est le HEAD de cette branche après publication. La CI GitHub du HEAD est consignée ensuite.
+- Commit de code : `5140a87081b58f4bba087f4e85dccac5fdb46afe`
+- Commit final de la branche : HEAD publié de `cursor/lot6-supervision-operationnelle-0ef1`, y compris la consignation de cette CI.
 
 ## 3. Fichiers modifiés
 
@@ -148,7 +149,14 @@ Mesures locales d’un instantané, 1 point par agent sauf le palier 100 (2 poin
 
 ## 28. Résultats CI
 
-À consigner après la CI GitHub du HEAD publié.
+Le workflow `.github/workflows/ci-test.yml` est indépendant du déploiement OVH. Il n’utilise aucun secret de production. Base CI : `phoenix_ci`.
+
+Commit de code `5140a87081b58f4bba087f4e85dccac5fdb46afe`, exécutions réelles réussies le 20 décembre 2026 vers 18:47–18:48 (heure de Paris) :
+
+- run pull request `50658736248`, job `156316528878` : migrations 0 à 8, backend 178/178, frontend 44/44, mobile-agent 5/5, builds frontend et mobile succès ;
+- run push `50658721261`, job `156316481106` : mêmes résultats.
+
+La CI du HEAD documentaire sera consignée après son exécution. Cette validation n’autorise aucun déploiement.
 
 ## 29. Préparation de la recette mobile
 
@@ -168,7 +176,9 @@ Essais physiques **NON TESTÉ**. iOS **NON TESTÉ**. Environnement de recette no
 
 ## 31. Décision motivée
 
-**GO local** pour le développement du lot 6, sous réserve de la CI du HEAD.
+**GO local** pour le développement du lot 6. La CI du commit de code est réussie.
 **NO GO production.**
 **NO GO activation PTI.**
 Aucun GO local n’autorise un déploiement, une fusion sur `main` ou une publication mobile.
+
+Le développement du lot 6 s’arrête ici. Toute suite exige une autorisation explicite.
