@@ -14,6 +14,7 @@ import { isEventForVacation } from '@/lib/vacationFeed';
 import { isServiceOverdue } from '@/lib/serviceStartRules';
 import { RUN_STATUS_META, vacationRunStatus } from '@/lib/vacationStatus';
 import ServiceActionBar from '@/components/agent/ServiceActionBar';
+import { clockingApi, clockingKey, clearClockingKey } from '@/api/clockingClient';
 
 const EVENT_ICON = {
   debut_service: '🛡️',
@@ -142,11 +143,6 @@ export default function ServiceEnCours({
       const text = motif.trim();
       if (text.length < 3) throw new Error('Indiquez le motif de la prolongation.');
       const now = format(new Date(), 'HH:mm');
-      await base44.entities.PriseDeService.update(service.id, {
-        prolongation_motif: text,
-        prolongation_at: new Date().toISOString(),
-        prolongation_time: now,
-      });
       await writeMc('prolongation_service', `Prolongation de service à ${now} — motif : ${text}`, { severity: 'attention' });
     },
     onSuccess: () => {
@@ -160,26 +156,19 @@ export default function ServiceEnCours({
   const pauseMut = useMutation({
     mutationFn: async (action) => {
       const now = format(new Date(), 'HH:mm');
+      const sessionId = service.session_id || service.id;
       if (action === 'start') {
-        await base44.entities.PriseDeService.update(service.id, {
-          pause_started_at: new Date().toISOString(),
-          pause_started_time: now,
-        });
+        const result = await clockingApi.pauseStart(sessionId, { idempotency_key: clockingKey(`pause-start:${sessionId}`) });
+        if (result.status !== 'paused') throw new Error('Pause non confirmée par le serveur.');
+        clearClockingKey(`pause-start:${sessionId}`);
         await writeMc('debut_pause', `Début de pause à ${now} — ${agentName}`);
         return;
       }
       const start = service.pause_started_at ? new Date(service.pause_started_at) : new Date();
       const minutes = Math.max(1, Math.round((Date.now() - start.getTime()) / 60000));
-      const pauses = [...(service.pauses || []), {
-        start: service.pause_started_time || format(start, 'HH:mm'),
-        end: now,
-        minutes,
-      }];
-      await base44.entities.PriseDeService.update(service.id, {
-        pause_started_at: null,
-        pause_started_time: null,
-        pauses,
-      });
+      const result = await clockingApi.pauseEnd(sessionId, { idempotency_key: clockingKey(`pause-end:${sessionId}:${service.pause_started_at || ''}`) });
+      if (result.status !== 'open') throw new Error('Reprise non confirmée par le serveur.');
+      clearClockingKey(`pause-end:${sessionId}:${service.pause_started_at || ''}`);
       await writeMc('fin_pause', `Fin de pause à ${now} — durée ${minutes} min (début ${service.pause_started_time || ''})`);
     },
     onSuccess: () => {

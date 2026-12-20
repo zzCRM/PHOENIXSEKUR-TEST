@@ -48,11 +48,14 @@ export async function runHistoricalRecovery({ applyCompanies = true } = {}) {
   await prisma.$transaction(async (tx) => {
     if (applyCompanies) {
       for (const companyId of companyIds) {
-        await tx.company.upsert({
-          where: { id: companyId },
-          update: {},
-          create: { id: companyId, name: null },
-        });
+        const existing = await tx.company.findUnique({ where: { id: companyId } });
+        if (!existing) {
+          try {
+            await tx.company.create({ data: { id: companyId, name: null } });
+          } catch (err) {
+            if (err?.code !== 'P2002') throw err;
+          }
+        }
         report.companiesObserved.push(companyId);
       }
     }
@@ -96,7 +99,40 @@ export async function runHistoricalRecovery({ applyCompanies = true } = {}) {
             report.quarantined.push({ entity, id: row.id, reason: 'agent_unresolved' });
           }
         }
-        if (entity === 'PriseDeService' && !record.heure_fin && !record.ended_at && record.statut !== 'termine' && record.status !== 'closed') {
+        if (entity === 'PriseDeService' && record.pause_started_at && !record.heure_fin && record.status !== 'termine') {
+          await quarantine(tx, {
+            companyId: row.companyId,
+            entity,
+            entityId: row.id,
+            reason: 'service_paused',
+            details: { agent_id: record.agent_id || null },
+          });
+          report.quarantined.push({ entity, id: row.id, reason: 'service_paused' });
+        }
+        if (entity === 'PriseDeService' && !record.started_at && !record.actual_start && !record.date) {
+          await quarantine(tx, {
+            companyId: row.companyId,
+            entity,
+            entityId: row.id,
+            reason: 'timestamp_incomplete',
+            details: { id: row.id },
+          });
+          report.quarantined.push({ entity, id: row.id, reason: 'timestamp_incomplete' });
+        }
+        if (entity === 'PriseDeService' && record.site_id && row.companyId) {
+          const site = await tx.site.findUnique({ where: { id: String(record.site_id) } });
+          if (site && site.companyId !== row.companyId) {
+            await quarantine(tx, {
+              companyId: row.companyId,
+              entity,
+              entityId: row.id,
+              reason: 'cross_company_site',
+              details: { site_id: record.site_id },
+            });
+            report.quarantined.push({ entity, id: row.id, reason: 'cross_company_site' });
+          }
+        }
+        if (entity === 'PriseDeService' && !record.heure_fin && !record.ended_at && record.statut !== 'termine' && record.status !== 'closed' && record.status !== 'termine') {
           report.openServices.push({ id: row.id, companyId: row.companyId, agent_id: record.agent_id || null });
           await quarantine(tx, {
             companyId: row.companyId,

@@ -2,15 +2,15 @@ import { useEffect, useState } from 'react';
 
 function parseStart(service) {
   if (!service) return null;
+  if (service.started_at) {
+    const started = new Date(service.started_at);
+    if (!Number.isNaN(started.getTime())) return started;
+  }
   const dateKey = (service.date || '').split('T')[0];
   const time = service.actual_start || service.start_time;
   if (dateKey && time) {
     const iso = `${dateKey}T${time.length === 5 ? `${time}:00` : time}`;
     const d = new Date(iso);
-    if (!Number.isNaN(d.getTime())) return d;
-  }
-  if (service.started_at) {
-    const d = new Date(service.started_at);
     if (!Number.isNaN(d.getTime())) return d;
   }
   return null;

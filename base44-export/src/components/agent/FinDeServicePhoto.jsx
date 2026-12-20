@@ -6,6 +6,7 @@ import { CheckCircle2, Camera, MapPin, RotateCcw, AlertCircle, ScanLine } from '
 import { format } from 'date-fns';
 import NfcScanner from '@/components/nfc/NfcScanner';
 import { resolveFinMode, expectedEndNfc, nfcMatches, isWithinSiteGeofence } from '@/lib/serviceStartRules';
+import { clockingApi, clockingKey, clearClockingKey } from '@/api/clockingClient';
 
 /** Fin de service certifiée : selfie + NFC ou géofence selon le site. */
 export default function FinDeServicePhoto({ service, companyId, agentId, agentName, onSuccess }) {
@@ -99,16 +100,19 @@ export default function FinDeServicePhoto({ service, companyId, agentId, agentNa
       const now = format(new Date(), 'HH:mm');
       const today = format(new Date(), 'yyyy-MM-dd');
 
-      await base44.entities.PriseDeService.update(service.id, {
-        actual_end: now,
-        status: 'termine',
-        end_latitude: position?.latitude,
-        end_longitude: position?.longitude,
-        end_photo_url: file_url,
-        nfc_end_validated: mode === 'nfc',
-        nfc_end_tag_id: nfcTag || undefined,
-        certified: true,
+      const sessionId = service.session_id || service.id;
+      const closed = await clockingApi.end(sessionId, {
+        photo_url: file_url,
+        latitude: position?.latitude,
+        longitude: position?.longitude,
+        nfc_tag_id: nfcTag || undefined,
+        captured_at: new Date().toISOString(),
+        idempotency_key: clockingKey(`end:${sessionId}`),
       });
+      if (closed.status !== 'closed') {
+        throw new Error('Fin de service non confirmée par le serveur.');
+      }
+      clearClockingKey(`end:${sessionId}`);
 
       await base44.entities.MainCourante.create({
         company_id: companyId,

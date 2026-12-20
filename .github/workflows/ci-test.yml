@@ -1,0 +1,58 @@
+name: CI tests Phoenix Sekur
+
+on:
+  pull_request:
+  push:
+    branches-ignore: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: phoenix
+          POSTGRES_PASSWORD: phoenix
+          POSTGRES_DB: phoenix_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U phoenix -d phoenix_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://phoenix:phoenix@localhost:5432/phoenix_ci
+      JWT_SECRET: ci-test-secret-value-32chars-min
+      NODE_ENV: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            base44-export/package-lock.json
+      - name: Install backend
+        working-directory: backend
+        run: npm ci
+      - name: Apply migrations
+        working-directory: backend
+        run: npx prisma migrate deploy
+      - name: Backend syntax
+        working-directory: backend
+        run: node --check src/index.js && node --check src/lib/clockingService.js && node --check src/routes/clocking.js
+      - name: Backend tests
+        working-directory: backend
+        run: node --test --test-concurrency=1 src/lib/*.test.js src/routes/*.test.js src/*.test.js src/startupJwt.test.js
+      - name: Install frontend
+        working-directory: base44-export
+        run: npm ci
+      - name: Frontend tests
+        working-directory: base44-export
+        run: node --test src/lib/*.test.js
+      - name: Frontend build
+        working-directory: base44-export
+        run: npm run build

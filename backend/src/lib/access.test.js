@@ -88,8 +88,10 @@ test('le html d\'un e-mail est échappé et les secrets ne sortent pas', () => {
 
 test('un agent ne supprime pas et ne crée pas de facture', () => {
   const own = { id: 'svc', company_id: 'co-a', agent_id: 'fiche-a' };
-  assert.equal(canWrite(agentA, 'PriseDeService', own, 'create', scope(agentA)), true);
+  assert.equal(canWrite(agentA, 'PriseDeService', own, 'create', scope(agentA)), false);
+  assert.equal(canWrite(agentA, 'PriseDeService', own, 'update', scope(agentA)), false);
   assert.equal(canWrite(agentA, 'PriseDeService', own, 'delete', scope(agentA)), false);
+  assert.equal(canWrite(adminA, 'PriseDeService', own, 'update', scope(adminA)), false);
   assert.equal(canWrite(agentA, 'Invoice', { id: 'i', company_id: 'co-a', client_id: 'client-a' }, 'create', scope(agentA)), false);
 });
 

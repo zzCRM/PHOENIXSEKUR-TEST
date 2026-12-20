@@ -211,6 +211,9 @@ async function serializeByEventId(key, task) {
 router.post('/:entityName', async (req, res) => {
   try {
     const { entityName } = req.params;
+    if (entityName === 'PriseDeService') {
+      return res.status(403).json({ error: 'La prise de service passe uniquement par le moteur de pointage.' });
+    }
     const delegate = getEntityDelegate(entityName);
     const parsed = splitIncomingRecord(req.body);
     const id = parsed.id || generateId();
@@ -304,6 +307,9 @@ router.put('/:entityName/:id', async (req, res) => {
     if (entityName === 'MainCourante') {
       return res.status(403).json({ error: 'Un événement de main courante ne se modifie pas. Ajoutez une correction.' });
     }
+    if (entityName === 'PriseDeService') {
+      return res.status(403).json({ error: 'Un service ne se modifie pas par l’API générique. Utilisez le moteur de pointage.' });
+    }
     const delegate = getEntityDelegate(entityName);
     const parsed = splitIncomingRecord({ ...req.body, id });
 
@@ -365,6 +371,9 @@ router.delete('/:entityName/:id', async (req, res) => {
     const { entityName, id } = req.params;
     if (entityName === 'MainCourante') {
       return res.status(403).json({ error: 'Une ligne de main courante ne se supprime pas. Ajoutez une correction.' });
+    }
+    if (entityName === 'PriseDeService') {
+      return res.status(403).json({ error: 'Un service ne se supprime pas. Utilisez le moteur de pointage.' });
     }
     const delegate = getEntityDelegate(entityName);
     const existing = await delegate.findUnique({ where: { id } });

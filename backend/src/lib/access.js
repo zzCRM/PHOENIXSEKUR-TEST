@@ -4,7 +4,7 @@ const STAFF = new Set(['admin', 'supervisor']);
 const AGENT_ROLES = new Set(['agent', 'user', 'collaborateur']);
 const SENSITIVE = ['iban', 'bic', 'numero_securite_sociale', 'groupe_sanguin'];
 const SITE_SECRETS = ['cles', 'alarmes', 'nfc_tag_id', 'checkpoints_service'];
-const AGENT_WRITE = new Set(['PriseDeService', 'MainCourante', 'Demande', 'RondeExecution', 'Geolocation']);
+const AGENT_WRITE = new Set(['MainCourante', 'Demande', 'RondeExecution', 'Geolocation']);
 
 export function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, (char) => ({
@@ -172,6 +172,7 @@ export function canWrite(user, entity, record, operation, scope = { siteIds: new
   if (user.role === 'supervisor' && !scope.ficheAgent) return false;
   if (!isSuperAdminRole(user) && record.company_id !== user.companyId) return false;
   if (entity === 'MainCourante' && (operation === 'update' || operation === 'delete')) return false;
+  if (entity === 'PriseDeService' && (operation === 'create' || operation === 'update' || operation === 'delete')) return false;
   if (isPtiConfigRecord(entity, record) && user.role !== 'admin' && !isSuperAdminRole(user)) return false;
   if (isRolesConfigRecord(entity, record) && user.role !== 'admin' && !isSuperAdminRole(user)) return false;
   if (blockedByPermissions(user, entity, operation, scope) || outsidePerimetre(user, record, scope)) return false;

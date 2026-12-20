@@ -111,21 +111,19 @@ export default function EspaceAgent() {
     queryKey: ['ma_fiche_agent', user?.email, companyId],
     queryFn: async () => {
       const agents = await base44.entities.Agent.filter({ company_id: companyId });
+      const byUser = agents.filter((a) => a.user_id && a.user_id === user?.id);
+      if (byUser.length === 1) return byUser[0];
+      if (byUser.length > 1) return null;
       const email = String(user?.email || '').toLowerCase();
-      const byEmail = agents.find((a) => String(a.email || '').toLowerCase() === email);
-      if (byEmail) return byEmail;
-      const full = String(user?.full_name || `${user?.first_name || ''} ${user?.last_name || ''}`).toLowerCase();
-      return agents.find((a) => {
-        const n = `${a.first_name || ''} ${a.last_name || ''}`.toLowerCase();
-        return full && n && (full.includes(String(a.last_name || '').toLowerCase()) || n.includes(full));
-      }) || null;
+      const byEmail = agents.filter((a) => String(a.email || '').toLowerCase() === email);
+      return byEmail.length === 1 ? byEmail[0] : null;
     },
     enabled: !!companyId && !!user,
   });
 
   const droits = mergeAgentDroits(agentFiche);
   const agentName = accountDisplayName(user, agentFiche);
-  const priseAgentId = agentFiche?.id || user?.id;
+  const priseAgentId = agentFiche?.id || null;
 
   const { data: missions = [] } = useQuery({
     queryKey: ['missions', companyId, agentFiche?.id],
@@ -206,12 +204,15 @@ export default function EspaceAgent() {
   const assignedSites = sites.filter((s) => siteIdSet.includes(s.id));
   const consignes = consignesRaw.filter((c) => !c.site_id || siteIdSet.includes(c.site_id));
   const currentService = services.find((s) => {
-    if (normalizeDateKey(s.date) !== today || s.status !== 'en_service') return false;
-    if (s.agent_id && (s.agent_id === user?.id || s.agent_id === agentFiche?.id)) return true;
-    if (s.agent_name && visibility.lastName && String(s.agent_name).toLowerCase().includes(String(visibility.lastName).toLowerCase())) return true;
-    if (!s.agent_id) return true;
-    return false;
+    const active = s.status === 'en_service' || s.clocking_status === 'open' || s.clocking_status === 'paused';
+    if (!active) return false;
+    return s.agent_id && s.agent_id === agentFiche?.id;
   });
+  const pendingService = services.find((s) => (
+    (s.clocking_status === 'pending' || s.clocking_status === 'derogation_pending' || s.status === 'refused')
+    && s.agent_id
+    && s.agent_id === agentFiche?.id
+  ));
 
   const { data: currentSite } = useQuery({
     queryKey: ['site_geofence', currentService?.site_id],
@@ -639,6 +640,18 @@ export default function EspaceAgent() {
         <TabsContent value="service" className="space-y-4">
           {!droits.acces_services ? <AccessDenied label="Services" /> : (
             <>
+              {pendingService && !currentService && (
+                <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+                  <p className="font-semibold">
+                    {pendingService.clocking_status === 'refused' || pendingService.status === 'refused'
+                      ? 'Service refusé'
+                      : pendingService.clocking_status === 'derogation_pending'
+                        ? 'Dérogation en attente'
+                        : 'Demande en attente'}
+                  </p>
+                  <p>{pendingService.refusal_reason || 'Le serveur n’a pas confirmé la prise de service.'}</p>
+                </div>
+              )}
               {currentService && (
                 <ServiceEnCours
                   service={currentService}

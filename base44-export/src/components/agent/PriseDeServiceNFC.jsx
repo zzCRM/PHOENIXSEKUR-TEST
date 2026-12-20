@@ -13,6 +13,7 @@ import {
   isWithinSiteGeofence,
 } from '@/lib/serviceStartRules';
 import { primePtiOnUserGesture } from '@/lib/useFallDetection';
+import { clockingApi, clockingKey, clearClockingKey } from '@/api/clockingClient';
 
 export default function PriseDeServiceNFC({ mission, companyId, agentId, agentName, onSuccess }) {
   const [step, setStep] = useState('camera');
@@ -23,6 +24,7 @@ export default function PriseDeServiceNFC({ mission, companyId, agentId, agentNa
   const [cameraError, setCameraError] = useState(null);
   const [nfcTag, setNfcTag] = useState('');
   const [gateError, setGateError] = useState('');
+  const [serverState, setServerState] = useState(null);
   const videoRef = useRef(null);
   const streamRef = useRef(null);
 
@@ -122,32 +124,28 @@ export default function PriseDeServiceNFC({ mission, companyId, agentId, agentNa
       const today = format(new Date(), 'yyyy-MM-dd');
       const late = timeCheck.late;
       const mcType = late ? 'debut_service_retard' : 'debut_service';
+      const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
 
-      const created = await base44.entities.PriseDeService.create({
-        company_id: companyId,
-        agent_id: agentId,
-        agent_name: agentName,
-        mission_id: mission.id,
+      const created = await clockingApi.start({
         site_id: mission.site_id,
-        site_name: mission.site_name,
-        client_name: mission.client_name,
-        date: today,
-        planned_start: mission.start_time,
-        planned_end: mission.end_time,
-        actual_start: now,
-        started_at: new Date().toISOString(),
-        unplanned: !!mission.unplanned,
-        service_type: mission.type,
-        status: 'en_service',
-        start_photo_url: photoUploadUrl,
-        start_latitude: position?.latitude,
-        start_longitude: position?.longitude,
-        nfc_validated: mode === 'nfc',
+        mission_id: mission.id,
+        post_id: mission.post_id || undefined,
+        photo_url: photoUploadUrl,
+        latitude: position?.latitude,
+        longitude: position?.longitude,
         nfc_tag_id: nfcTag || undefined,
-        prise_mode: mode,
-        pauses: [],
-        certified: true,
+        captured_at: new Date().toISOString(),
+        offline,
+        idempotency_key: clockingKey(`start:${mission.id}`),
       });
+      if (!created.confirmed) {
+        setServerState(created);
+        setGateError(created.status === 'pending'
+          ? 'Demande enregistrée, en attente de confirmation du serveur. Le service n’est pas confirmé.'
+          : (created.refusal_reason || 'Demande en attente. Le service n’est pas confirmé.'));
+        return;
+      }
+      clearClockingKey(`start:${mission.id}`);
 
       await base44.entities.MainCourante.create({
         company_id: companyId,
@@ -200,7 +198,7 @@ export default function PriseDeServiceNFC({ mission, companyId, agentId, agentNa
     return (
       <div className="text-center py-8">
         <CheckCircle2 className="w-16 h-16 text-green-500 mx-auto mb-3" />
-        <p className="text-lg font-bold text-green-600">Service démarré !</p>
+        <p className="text-lg font-bold text-green-600">Service confirmé</p>
         <p className="text-muted-foreground text-sm mt-1">{mission.site_name}</p>
       </div>
     );
