@@ -1,74 +1,102 @@
-import { nfcTagsMatch } from '../../../shared/pointeaux.js';
+import { policyForMoment } from './clockingPolicy.js';
+import { verifyGpsProof } from './proofGps.js';
+import { verifyNfcProof } from './proofNfc.js';
+import { verifyQrProof } from './proofQr.js';
+import { inspectPhotoFile } from './proofPhoto.js';
+import { prisma } from './prisma.js';
 
-function distanceMeters(lat1, lon1, lat2, lon2) {
-  if ([lat1, lon1, lat2, lon2].some((value) => value == null || Number.isNaN(Number(value)))) return null;
-  const radius = 6371000;
-  const toRad = (value) => (Number(value) * Math.PI) / 180;
-  const dLat = toRad(lat2 - lat1);
-  const dLon = toRad(lon2 - lon1);
-  const a = Math.sin(dLat / 2) ** 2
-    + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
-  return radius * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+function requiredKinds(policy) {
+  const kinds = [];
+  if (policy.photoRequired) kinds.push('photo');
+  if (policy.nfcRequired) kinds.push('nfc');
+  if (policy.qrRequired) kinds.push('qr');
+  if (policy.gpsRequired || policy.geofenceRequired) kinds.push('gps');
+  return kinds;
 }
 
-function expectedStartNfc(site) {
-  if (site?.nfc_tag_id) return site.nfc_tag_id;
-  const hit = (site?.checkpoints_service || []).find((item) => item.actif !== false && item.role === 'debut' && item.nfc_tag_id);
-  return hit?.nfc_tag_id || '';
+function groupSatisfied(group, results) {
+  const logic = group.logic === 'OR' ? 'OR' : 'AND';
+  const kinds = group.kinds || [];
+  if (!kinds.length) return true;
+  if (logic === 'OR') return kinds.some((kind) => results[kind]?.ok);
+  return kinds.every((kind) => results[kind]?.ok);
 }
 
-function expectedEndNfc(site) {
-  if (site?.nfc_tag_fin_id) return site.nfc_tag_fin_id;
-  const hit = (site?.checkpoints_service || []).find((item) => item.actif !== false && item.role === 'fin' && item.nfc_tag_id);
-  return hit?.nfc_tag_id || site?.nfc_tag_id || '';
-}
+export async function verifyClockingProofs({
+  policy,
+  site,
+  proofs = {},
+  storedFile = null,
+  moment = 'start',
+  companyId,
+  postId,
+  geofence = null,
+  previousPoint = null,
+}) {
+  const effective = policyForMoment(policy, moment);
+  if (effective.valid === false) {
+    return { ok: false, code: 'politique_invalide', reason: (effective.validationErrors || []).join(' '), verified: [] };
+  }
 
-export function verifyClockingProofs({ policy, site, proofs = {}, storedFile = null, moment = 'start' }) {
+  const results = {};
   const verified = [];
-  const refuse = (code, reason) => ({ ok: false, code, reason, verified });
+  const refuse = (code, reason, extra = {}) => ({ ok: false, code, reason, verified, ...extra });
 
-  if (policy.photoRequired) {
-    if (!proofs.photo_url) return refuse('preuve_photo_absente', 'Photo obligatoire absente.');
-    if (!storedFile || storedFile.ownerStatus === 'unowned') {
-      return refuse('preuve_photo_non_verifiable', 'Photo obligatoire non vérifiable côté serveur.');
-    }
-    verified.push({ kind: 'photo', result: 'verified' });
-  }
-
-  if (policy.nfcRequired) {
-    const expected = moment === 'end' ? expectedEndNfc(site) : expectedStartNfc(site);
-    if (!expected) return refuse('preuve_nfc_non_verifiable', 'NFC obligatoire non vérifiable : aucun tag de référence sur le site.');
-    if (!proofs.nfc_tag_id) return refuse('preuve_nfc_absente', 'Badge NFC obligatoire absent.');
-    if (!nfcTagsMatch(expected, proofs.nfc_tag_id)) return refuse('preuve_nfc_invalide', 'Badge NFC incorrect.');
-    verified.push({ kind: 'nfc', result: 'verified' });
-  }
-
-  if (policy.qrRequired) {
-    if (!site?.qr_secret) return refuse('preuve_qr_non_verifiable', 'QR obligatoire non vérifiable côté serveur.');
-    if (!proofs.qr_code) return refuse('preuve_qr_absente', 'QR obligatoire absent.');
-    if (String(proofs.qr_code) !== String(site.qr_secret)) return refuse('preuve_qr_invalide', 'QR incorrect.');
-    verified.push({ kind: 'qr', result: 'verified' });
-  }
-
-  if (policy.gpsRequired || policy.geofenceRequired) {
-    if (proofs.latitude == null || proofs.longitude == null) {
-      return refuse('preuve_gps_absente', 'Position GPS obligatoire absente.');
-    }
-    if (policy.geofenceRequired || policy.blockOutsideGeofence) {
-      if (site?.latitude == null || site?.longitude == null) {
-        return refuse('preuve_gps_non_verifiable', 'GPS obligatoire non vérifiable : périmètre du site non configuré.');
+  if (effective.photoRequired) {
+    if (!proofs.photo_url) results.photo = { ok: false, code: 'preuve_photo_absente', reason: 'Photo obligatoire absente.' };
+    else if (!storedFile || storedFile.ownerStatus === 'unowned') {
+      results.photo = { ok: false, code: 'preuve_photo_non_verifiable', reason: 'Photo obligatoire non vérifiable côté serveur.' };
+    } else {
+      const inspected = inspectPhotoFile(storedFile);
+      if (!inspected.ok) {
+        results.photo = inspected;
+      } else if (effective.requireFreshProof && storedFile.createdAt
+        && ((Date.now() - new Date(storedFile.createdAt).getTime()) / 1000) > (effective.challengeTtlSeconds || 300)) {
+        results.photo = { ok: false, code: 'preuve_photo_obsolete', reason: 'Photo trop ancienne pour cette demande.' };
+      } else if (effective.photoReuseForbidden !== false) {
+        const reused = await prisma.serviceProof.findFirst({
+          where: { companyId, sha256: inspected.sha256 },
+        });
+        results.photo = reused
+          ? { ok: false, code: 'preuve_photo_reutilisee', reason: 'Ce fichier a déjà été utilisé comme preuve.' }
+          : { ok: true, sha256: inspected.sha256, mime: inspected.mime };
+      } else {
+        results.photo = { ok: true, sha256: inspected.sha256, mime: inspected.mime };
       }
-      const distance = distanceMeters(proofs.latitude, proofs.longitude, site.latitude, site.longitude);
-      const radius = Number(site.geofence_radius) || 200;
-      if (distance == null) return refuse('preuve_gps_non_verifiable', 'GPS obligatoire non vérifiable.');
-      if (distance > radius) return refuse('hors_perimetre', `Hors périmètre du site (${radius} m).`);
     }
-    verified.push({ kind: 'gps', result: 'verified' });
   }
 
-  if (policy.requireFreshProof || policy.requireNonce || policy.requireAntiReplay) {
-    return refuse('preuve_lot3_requise', 'Une preuve avancée exigée par la politique n’est pas encore vérifiable. Lot 3 requis.');
+  if (effective.nfcRequired) {
+    results.nfc = await verifyNfcProof({ companyId, site, postId, proofs, moment });
+  }
+  if (effective.qrRequired) {
+    results.qr = await verifyQrProof({ companyId, siteId: site.id, postId, token: proofs.qr_code });
+  }
+  if (effective.gpsRequired || effective.geofenceRequired) {
+    results.gps = verifyGpsProof({ policy: effective, site, geofence, proofs, previousPoint });
   }
 
-  return { ok: true, verified };
+  const groups = Array.isArray(effective.proofGroups) && effective.proofGroups.length
+    ? effective.proofGroups
+    : [{ logic: effective.proofLogic || 'AND', kinds: requiredKinds(effective) }];
+
+  for (const group of groups) {
+    if (groupSatisfied(group, results)) {
+      for (const kind of group.kinds || []) {
+        if (results[kind]?.ok) verified.push({ kind, result: 'verified', details: results[kind] });
+      }
+      continue;
+    }
+    const failed = (group.kinds || []).map((kind) => results[kind]).find((item) => item && !item.ok);
+    if (failed) return refuse(failed.code, failed.reason, { gps: results.gps || null });
+    return refuse('preuve_insuffisante', 'Les preuves exigées par la politique ne sont pas réunies.');
+  }
+
+  if (effective.requireNonce && !proofs.challenge_id) {
+    return refuse('challenge_requis', 'Un challenge serveur est requis avant la collecte des preuves.');
+  }
+
+  return { ok: true, verified, gps: results.gps || null };
 }
+
+export { verifyClockingProofs as default };

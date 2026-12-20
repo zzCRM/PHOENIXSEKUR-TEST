@@ -12,29 +12,29 @@ import { useNfcScan } from '@/hooks/useNfcScan';
  *   autoStart : bool — lance le scan automatiquement au montage (utile pour le flux ronde)
  *   compact   : bool — affichage réduit
  */
-export default function NfcScanner({ value = '', onChange, autoStart = false, compact = false }) {
+export default function NfcScanner({ value = '', onChange, autoStart = false, compact = false, allowManual = true, onSource }) {
   const { status, tagId, error, supported, scan, stop, reset, setManual } = useNfcScan();
   const [showManual, setShowManual] = useState(false);
   const [manualVal, setManualVal] = useState('');
 
   React.useEffect(() => {
     if (autoStart && supported && status === 'idle') {
-      scan().then((id) => onChange?.(id)).catch(() => {});
+      scan().then((id) => { onSource?.('browser_declared'); onChange?.(id); }).catch(() => {});
     }
     /* eslint-disable-next-line */
   }, [autoStart]);
 
   React.useEffect(() => {
-    if (tagId) onChange?.(tagId);
+    if (tagId) { onSource?.('browser_declared'); onChange?.(tagId); }
     /* eslint-disable-next-line */
   }, [tagId]);
 
   const launchScan = () => {
-    scan().then((id) => onChange?.(id)).catch(() => {});
+    scan().then((id) => { onSource?.('browser_declared'); onChange?.(id); }).catch(() => {});
   };
 
   const submitManual = () => {
-    if (manualVal.trim()) { setManual(manualVal.trim()); onChange?.(manualVal.trim()); setManualVal(''); setShowManual(false); }
+    if (manualVal.trim()) { setManual(manualVal.trim()); onSource?.('manual'); onChange?.(manualVal.trim()); setManualVal(''); setShowManual(false); }
   };
 
   const currentTag = value || tagId;
@@ -110,9 +110,11 @@ export default function NfcScanner({ value = '', onChange, autoStart = false, co
               <Button type="button" size="sm" onClick={launchScan} className="gap-1">
                 <ScanLine className="w-3.5 h-3.5" /> Réessayer
               </Button>
+              {allowManual && (
               <Button type="button" size="sm" variant="outline" onClick={() => setShowManual(s => !s)} className="gap-1">
                 <Keyboard className="w-3.5 h-3.5" /> Saisie manuelle
               </Button>
+              )}
             </div>
           </>
         )}
@@ -139,15 +141,17 @@ export default function NfcScanner({ value = '', onChange, autoStart = false, co
             </div>
             <p className="text-sm font-semibold text-amber-700 mb-1">NFC indisponible</p>
             <p className="text-xs text-amber-600 mb-3 max-w-xs">{error}</p>
+            {allowManual && (
             <Button type="button" size="sm" variant="outline" onClick={() => setShowManual(s => !s)} className="gap-1">
               <Keyboard className="w-3.5 h-3.5" /> Saisir l'ID manuellement
             </Button>
+            )}
           </>
         )}
       </div>
 
       {/* Saisie manuelle */}
-      {showManual && (
+      {allowManual && showManual && (
         <div className="flex gap-2">
           <Input
             value={manualVal}
@@ -164,7 +168,7 @@ export default function NfcScanner({ value = '', onChange, autoStart = false, co
       {!compact && status === 'idle' && (
         <div className="flex items-start gap-1.5 text-[11px] text-muted-foreground px-1">
           <Info className="w-3 h-3 mt-0.5 shrink-0" />
-          <span>Nécessite Chrome sur Android avec NFC activé. <button type="button" className="text-primary underline" onClick={() => setShowManual(s => !s)}>Saisie manuelle</button> disponible en secours.</span>
+          <span>Nécessite Chrome sur Android avec NFC activé. Une lecture navigateur n’est pas une preuve native infalsifiable.{allowManual ? <> <button type="button" className="text-primary underline" onClick={() => setShowManual(s => !s)}>Saisie manuelle</button> disponible en secours.</> : ' La saisie manuelle n’est pas acceptée comme preuve de prise de service.'}</span>
         </div>
       )}
     </div>

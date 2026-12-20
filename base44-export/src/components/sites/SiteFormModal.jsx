@@ -21,6 +21,8 @@ import CollaborateursTab from '@/components/sites/tabs/CollaborateursTab';
 import InstructionsTab from '@/components/sites/tabs/InstructionsTab';
 import ClesAccesTab from '@/components/sites/tabs/ClesAccesTab';
 import ParametresTab from '@/components/sites/tabs/ParametresTab';
+import PreuvesTab from '@/components/sites/tabs/PreuvesTab';
+import { clockingApi } from '@/api/clockingClient';
 
 const NAV = [
   { id: 'general', label: 'Général', icon: Info },
@@ -30,6 +32,7 @@ const NAV = [
   { id: 'instructions', label: 'Instructions', icon: FileText },
   { id: 'cles', label: 'Clés et accès', icon: Lock },
   { id: 'terrain', label: 'Terrain', icon: Mountain },
+  { id: 'preuves', label: 'Preuves', icon: MapPin },
   { id: 'parametres', label: 'Paramètres', icon: Settings },
 ];
 
@@ -128,6 +131,19 @@ export default function SiteFormModal({ open, onClose, onSubmit, site, clients =
     if (!form.name) { toast.error('Le nom du site est obligatoire'); setActiveTab('general'); return; }
     if (!form.client_id) { toast.error('Le client est obligatoire : un site doit être rattaché à un client'); setActiveTab('general'); return; }
     onSubmit({ ...form, company_id: form.company_id || companyId });
+    if (site?.id) {
+      clockingApi.savePolicy(site.id, { payload: { prise_de_service: form.prise_de_service_policy || {} } }).catch(() => {});
+      if (Array.isArray(form.geofence_polygon) && form.geofence_polygon.length >= 3) {
+        clockingApi.saveGeofence(site.id, { kind: 'polygon', polygon: form.geofence_polygon }).catch(() => {});
+      } else if (form.latitude != null && form.longitude != null) {
+        clockingApi.saveGeofence(site.id, {
+          kind: 'circle',
+          center_lat: form.latitude,
+          center_lng: form.longitude,
+          radius_m: form.geofence_radius || 200,
+        }).catch(() => {});
+      }
+    }
   };
 
   return (
@@ -361,6 +377,7 @@ export default function SiteFormModal({ open, onClose, onSubmit, site, clients =
               </section>
             )}
 
+            {activeTab === 'preuves' && <PreuvesTab form={form} update={update} siteId={site?.id} />}
             {activeTab === 'parametres' && <ParametresTab form={form} update={update} />}
           </div>
         </div>

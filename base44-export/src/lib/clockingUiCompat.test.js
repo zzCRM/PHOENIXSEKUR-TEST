@@ -24,5 +24,11 @@ test('les écrans de prise de service appellent le moteur clocking', () => {
   assert.doesNotMatch(end, /PriseDeService\.update/);
   assert.match(space, /Demande en attente/);
   assert.match(space, /Service refusé/);
+  assert.match(start, /clockingApi\.challenge/);
+  assert.match(end, /clockingApi\.challenge/);
+  assert.match(current, /clockingApi\.extend/);
+  assert.match(current, /clockingApi\.lastPosition/);
+  assert.match(start, /enqueueOfflineRequest/);
+  assert.doesNotMatch(start, /Vous êtes dans le périmètre autorisé/);
   assert.doesNotMatch(space, /full\.includes/);
 });

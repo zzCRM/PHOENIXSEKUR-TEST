@@ -61,6 +61,24 @@ export default function ServiceEnCours({
   const [showRondeDetail, setShowRondeDetail] = useState(false);
   const [motif, setMotif] = useState('');
   const [tick, setTick] = useState(Date.now());
+  const [lastPosition, setLastPosition] = useState(null);
+
+  useEffect(() => {
+    const sessionId = service?.session_id || service?.id;
+    if (!sessionId) return undefined;
+    let cancelled = false;
+    const load = () => {
+      clockingApi.lastPosition(sessionId).then((point) => {
+        if (!cancelled) setLastPosition(point);
+      }).catch(() => {});
+    };
+    load();
+    const id = setInterval(load, 60000);
+    return () => {
+      cancelled = true;
+      clearInterval(id);
+    };
+  }, [service?.session_id, service?.id]);
   const today = format(new Date(), 'yyyy-MM-dd');
   const onPause = !!service.pause_started_at;
 
@@ -143,6 +161,14 @@ export default function ServiceEnCours({
       const text = motif.trim();
       if (text.length < 3) throw new Error('Indiquez le motif de la prolongation.');
       const now = format(new Date(), 'HH:mm');
+      const sessionId = service.session_id || service.id;
+      const planned = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+      await clockingApi.extend(sessionId, {
+        reason: text,
+        planned_end_at: planned,
+        idempotency_key: clockingKey(`extend:${sessionId}`),
+      });
+      clearClockingKey(`extend:${sessionId}`);
       await writeMc('prolongation_service', `Prolongation de service à ${now} — motif : ${text}`, { severity: 'attention' });
     },
     onSuccess: () => {
@@ -216,6 +242,14 @@ export default function ServiceEnCours({
         <div className="rounded-lg bg-emerald-100 text-emerald-900 text-sm font-medium px-3 py-2">
           Agent des services — {agentName}
         </div>
+        {lastPosition && (
+          <p className="text-xs text-muted-foreground">
+            Dernière position : {lastPosition.latitude}, {lastPosition.longitude}
+            {lastPosition.accuracy_m != null ? ` · précision ${Math.round(lastPosition.accuracy_m)} m` : ''}
+            {lastPosition.captured_at ? ` · ${new Date(lastPosition.captured_at).toLocaleString('fr-FR')}` : ''}
+            {lastPosition.status === 'stale' ? ' · position obsolète' : ''}
+          </p>
+        )}
         <div className="flex items-center justify-between p-3 rounded-xl bg-muted/40">
           <div>
             <p className="text-xs text-muted-foreground">Temps de service</p>

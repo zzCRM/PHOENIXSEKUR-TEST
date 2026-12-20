@@ -111,6 +111,12 @@ after(async () => {
   if (!enabled) return;
   const companies = [companyA, companyB];
   await prisma.clockingIdempotency.deleteMany({ where: { companyId: { in: companies } } });
+  await prisma.serviceGpsPoint.deleteMany({ where: { companyId: { in: companies } } });
+  await prisma.serviceExtension.deleteMany({ where: { companyId: { in: companies } } });
+  await prisma.siteQrUsage.deleteMany({ where: { companyId: { in: companies } } });
+  await prisma.siteQrCredential.deleteMany({ where: { companyId: { in: companies } } });
+  await prisma.proofChallenge.deleteMany({ where: { companyId: { in: companies } } });
+  await prisma.agentUserLink.deleteMany({ where: { companyId: { in: companies } } });
   await prisma.serviceProof.deleteMany({ where: { companyId: { in: companies } } });
   await prisma.servicePause.deleteMany({ where: { companyId: { in: companies } } });
   await prisma.serviceCorrection.deleteMany({ where: { companyId: { in: companies } } });
@@ -310,7 +316,7 @@ test('dérogation sans motif refusée, agent non habilité, responsable autoris�
   assert.equal(original.status, 'open');
   const corrections = await prisma.serviceCorrection.findMany({ where: { sessionId: approved.body.id } });
   assert.equal(corrections.length, 1);
-  await api('POST', `/api/clocking/${approved.body.id}/end`, { token: tokens.adminA, body: { idempotency_key: randomUUID() } });
+  await api('POST', `/api/clocking/${approved.body.id}/end`, { token: tokens.agentA, body: { idempotency_key: randomUUID() } });
 });
 
 test('preuve obligatoire absente ou non vérifiable refusée', { skip }, async () => {
@@ -367,7 +373,7 @@ test('preuve avancée de lot 3 exigée est refusée', { skip }, async () => {
     data: { payload: { prise_de_service: { vacationRequired: true, lateThresholdMinutes: 1440, requireNonce: true } } },
   });
   const result = await api('POST', '/api/clocking/start', { token: tokens.agentA, body: startBody() });
-  assert.equal(result.body.code, 'preuve_lot3_requise');
+  assert.equal(result.body.code, 'challenge_requis');
   await prisma.sitePolicy.update({
     where: { companyId_siteId: { companyId: companyA, siteId: ids.siteA } },
     data: { payload: { prise_de_service: { vacationRequired: true, lateThresholdMinutes: 1440 } } },

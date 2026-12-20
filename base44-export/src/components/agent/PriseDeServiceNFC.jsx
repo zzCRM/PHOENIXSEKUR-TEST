@@ -10,10 +10,10 @@ import {
   resolvePriseMode,
   expectedStartNfc,
   nfcMatches,
-  isWithinSiteGeofence,
 } from '@/lib/serviceStartRules';
 import { primePtiOnUserGesture } from '@/lib/useFallDetection';
 import { clockingApi, clockingKey, clearClockingKey } from '@/api/clockingClient';
+import { enqueueOfflineRequest } from '@/lib/clockingOfflineQueue';
 
 export default function PriseDeServiceNFC({ mission, companyId, agentId, agentName, onSuccess }) {
   const [step, setStep] = useState('camera');
@@ -23,8 +23,10 @@ export default function PriseDeServiceNFC({ mission, companyId, agentId, agentNa
   const [position, setPosition] = useState(null);
   const [cameraError, setCameraError] = useState(null);
   const [nfcTag, setNfcTag] = useState('');
+  const [nfcSource, setNfcSource] = useState('');
   const [gateError, setGateError] = useState('');
   const [serverState, setServerState] = useState(null);
+  const [qrCode, setQrCode] = useState('');
   const videoRef = useRef(null);
   const streamRef = useRef(null);
 
@@ -64,7 +66,12 @@ export default function PriseDeServiceNFC({ mission, companyId, agentId, agentNa
   const getPosition = () => {
     if (!navigator.geolocation) return;
     navigator.geolocation.getCurrentPosition(
-      (pos) => setPosition({ latitude: pos.coords.latitude, longitude: pos.coords.longitude }),
+      (pos) => setPosition({
+        latitude: pos.coords.latitude,
+        longitude: pos.coords.longitude,
+        accuracy: pos.coords.accuracy,
+        captured_at: new Date().toISOString(),
+      }),
       () => {},
       { timeout: 10000, enableHighAccuracy: true },
     );
@@ -100,10 +107,8 @@ export default function PriseDeServiceNFC({ mission, companyId, agentId, agentNa
       if (!nfcTag) return 'Badgez le NFC de prise de service pour continuer.';
       if (!nfcMatches(expectedNfc, nfcTag)) return 'Badge NFC incorrect. Approchez le tag de prise de service du site.';
     }
-    if (mode === 'geolocalisation') {
-      if (!position) return 'Géolocalisation en cours… restez sur le site.';
-      const geo = isWithinSiteGeofence(position, site);
-      if (!geo.ok) return geo.reason;
+    if (mode === 'geolocalisation' && !position) {
+      return 'Géolocalisation en cours… restez sur le site. La confirmation appartient au serveur.';
     }
     return '';
   };
@@ -125,7 +130,36 @@ export default function PriseDeServiceNFC({ mission, companyId, agentId, agentNa
       const late = timeCheck.late;
       const mcType = late ? 'debut_service_retard' : 'debut_service';
       const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+      if (offline) {
+        enqueueOfflineRequest({
+          client_event_id: clockingKey(`start:${mission.id}`),
+          captured_at: position?.captured_at || new Date().toISOString(),
+          payload: {
+            site_id: mission.site_id,
+            mission_id: mission.id,
+            post_id: mission.post_id || undefined,
+            latitude: position?.latitude,
+            longitude: position?.longitude,
+            accuracy_m: position?.accuracy,
+            nfc_tag_id: nfcTag || undefined,
+            nfc_source: nfcSource || undefined,
+            qr_code: qrCode || undefined,
+            photo_url: photoUploadUrl,
+            captured_at: position?.captured_at || new Date().toISOString(),
+            offline: true,
+          },
+        });
+        setGateError('Demande mise en file locale. Elle n’est pas un service confirmé.');
+        setLoading(false);
+        return;
+      }
 
+      const challenge = await clockingApi.challenge({
+        site_id: mission.site_id,
+        mission_id: mission.id,
+        post_id: mission.post_id || undefined,
+        operation: 'start',
+      });
       const created = await clockingApi.start({
         site_id: mission.site_id,
         mission_id: mission.id,
@@ -133,8 +167,13 @@ export default function PriseDeServiceNFC({ mission, companyId, agentId, agentNa
         photo_url: photoUploadUrl,
         latitude: position?.latitude,
         longitude: position?.longitude,
+        accuracy_m: position?.accuracy,
         nfc_tag_id: nfcTag || undefined,
-        captured_at: new Date().toISOString(),
+        nfc_source: nfcSource || undefined,
+        qr_code: qrCode || undefined,
+        challenge_id: challenge.challenge_id,
+        nonce: challenge.nonce,
+        captured_at: position?.captured_at || new Date().toISOString(),
         offline,
         idempotency_key: clockingKey(`start:${mission.id}`),
       });
@@ -188,7 +227,45 @@ export default function PriseDeServiceNFC({ mission, companyId, agentId, agentNa
       setStep('done');
       setTimeout(() => onSuccess(), 1200);
     } catch (err) {
+      setServerState({ code: err.code, message: err.message });
       setGateError(err.message || 'Impossible de démarrer le service');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const requestDerogation = async () => {
+    const reason = window.prompt('Motif de la dérogation');
+    if (!reason) return;
+    setLoading(true);
+    try {
+      const challenge = await clockingApi.challenge({
+        site_id: mission.site_id,
+        mission_id: mission.id,
+        post_id: mission.post_id || undefined,
+        operation: 'start',
+      });
+      const created = await clockingApi.start({
+        site_id: mission.site_id,
+        mission_id: mission.id,
+        post_id: mission.post_id || undefined,
+        latitude: position?.latitude,
+        longitude: position?.longitude,
+        accuracy_m: position?.accuracy,
+        nfc_tag_id: nfcTag || undefined,
+        nfc_source: nfcSource || undefined,
+        qr_code: qrCode || undefined,
+        challenge_id: challenge.challenge_id,
+        nonce: challenge.nonce,
+        captured_at: position?.captured_at || new Date().toISOString(),
+        request_derogation: true,
+        reason,
+        idempotency_key: clockingKey(`derogation:${mission.id}`),
+      });
+      setServerState(created);
+      setGateError('Dérogation enregistrée. Le service n’est pas confirmé.');
+    } catch (err) {
+      setGateError(err.message || 'Dérogation impossible');
     } finally {
       setLoading(false);
     }
@@ -234,18 +311,28 @@ export default function PriseDeServiceNFC({ mission, companyId, agentId, agentNa
       {mode === 'nfc' && (
         <div className="space-y-2">
           <p className="text-sm font-medium flex items-center gap-2"><ScanLine className="w-4 h-4" /> Badge NFC de prise de service</p>
-          <NfcScanner value={nfcTag} onChange={setNfcTag} autoStart compact />
+          <NfcScanner value={nfcTag} onChange={setNfcTag} onSource={setNfcSource} allowManual={false} autoStart compact />
         </div>
       )}
 
       {mode === 'geolocalisation' && (
-        <div className={`text-xs p-3 rounded-xl ${position && isWithinSiteGeofence(position, site).ok ? 'bg-green-50 text-green-800' : 'bg-amber-50 text-amber-800'}`}>
+        <div className="text-xs p-3 rounded-xl bg-amber-50 text-amber-800">
           <MapPin className="w-3.5 h-3.5 inline mr-1" />
           {!position && 'Recherche GPS… placez-vous dans le périmètre du site.'}
-          {position && isWithinSiteGeofence(position, site).ok && 'Vous êtes dans le périmètre autorisé.'}
-          {position && !isWithinSiteGeofence(position, site).ok && isWithinSiteGeofence(position, site).reason}
+          {position && `Position lue${position.accuracy != null ? ` · précision ${Math.round(position.accuracy)} m` : ''}. La présence sera confirmée uniquement par le serveur.`}
+          <button type="button" className="ml-2 underline" onClick={getPosition}>Nouvelle acquisition</button>
         </div>
       )}
+
+      <div className="space-y-1.5">
+        <p className="text-sm font-medium">QR Code du site</p>
+        <input
+          className="w-full h-9 rounded-md border border-input bg-background px-2 text-sm"
+          value={qrCode}
+          onChange={(e) => setQrCode(e.target.value)}
+          placeholder="Coller ou scanner le jeton QR"
+        />
+      </div>
 
       <div className="relative rounded-xl overflow-hidden bg-black aspect-[3/4] max-h-[360px] mx-auto w-full">
         {step === 'camera' && !cameraError && (
@@ -269,6 +356,7 @@ export default function PriseDeServiceNFC({ mission, companyId, agentId, agentNa
         <p className="text-xs text-muted-foreground flex items-center gap-1">
           <MapPin className="w-3 h-3 text-green-500" />
           GPS: {position.latitude.toFixed(5)}, {position.longitude.toFixed(5)}
+          {position.accuracy != null ? ` · précision ${Math.round(position.accuracy)} m` : ''}
         </p>
       )}
 
@@ -276,6 +364,12 @@ export default function PriseDeServiceNFC({ mission, companyId, agentId, agentNa
         <div className="flex items-start gap-2 text-sm text-amber-800 bg-amber-50 p-3 rounded-lg">
           <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" /> {gateMsg}
         </div>
+      )}
+
+      {serverState?.code && ['hors_perimetre', 'preuve_gps_incertaine', 'preuve_gps_obsolete'].includes(serverState.code) && (
+        <Button variant="outline" className="w-full" onClick={requestDerogation} disabled={loading}>
+          Demander une dérogation
+        </Button>
       )}
 
       {step === 'camera' && !cameraError && (
