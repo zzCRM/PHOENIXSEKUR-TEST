@@ -46,7 +46,7 @@ jobs:
         run: node --check src/index.js && node --check src/lib/clockingService.js && node --check src/routes/clocking.js
       - name: Backend tests
         working-directory: backend
-        run: node --test src/lib/*.test.js src/routes/*.test.js src/*.test.js src/startupJwt.test.js
+        run: node --test --test-concurrency=1 src/lib/*.test.js src/routes/*.test.js src/*.test.js src/startupJwt.test.js
       - name: Install frontend
         working-directory: base44-export
         run: npm ci

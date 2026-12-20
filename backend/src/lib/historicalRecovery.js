@@ -48,11 +48,14 @@ export async function runHistoricalRecovery({ applyCompanies = true } = {}) {
   await prisma.$transaction(async (tx) => {
     if (applyCompanies) {
       for (const companyId of companyIds) {
-        await tx.company.upsert({
-          where: { id: companyId },
-          update: {},
-          create: { id: companyId, name: null },
-        });
+        const existing = await tx.company.findUnique({ where: { id: companyId } });
+        if (!existing) {
+          try {
+            await tx.company.create({ data: { id: companyId, name: null } });
+          } catch (err) {
+            if (err?.code !== 'P2002') throw err;
+          }
+        }
         report.companiesObserved.push(companyId);
       }
     }
