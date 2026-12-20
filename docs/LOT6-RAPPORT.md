@@ -15,6 +15,7 @@ Légende : **implémenté**, **testé**, **préparé**, **simulé**, **NON TEST�
 ## 2. Commit final
 
 - Commit de code : `5140a87081b58f4bba087f4e85dccac5fdb46afe`
+- HEAD documentaire dont la CI est consignée ci-dessous : `b97f5928e1b1e47f78111175dfb2003fbdb8288c`
 - Commit final de la branche : HEAD publié de `cursor/lot6-supervision-operationnelle-0ef1`, y compris la consignation de cette CI.
 
 ## 3. Fichiers modifiés
@@ -161,7 +162,12 @@ HEAD `f3644b78405fd4d91cc50d8acbdb7f11ad90e8b2`, exécutions réelles réussies 
 - run push `50659097389`, job `156317650348` : migrations 0 à 8, backend 178/178, frontend 44/44, mobile-agent 5/5, builds frontend et mobile succès ;
 - run pull request `50659106350`, job `156317678604` : mêmes résultats.
 
-La CI de test du lot 6 est validée sur ce HEAD documentaire. Cette validation n’autorise aucun déploiement.
+HEAD `b97f5928e1b1e47f78111175dfb2003fbdb8288c`, exécutions réelles réussies le 20 décembre 2026 vers 18:54–18:55 (heure de Paris) :
+
+- run push `50659471733`, job `156318784566` : migrations 0 à 8, backend 178/178, frontend 44/44, mobile-agent 5/5, builds frontend et mobile succès ;
+- run pull request `50659477076`, job `156318801273` : mêmes résultats.
+
+La CI de test du lot 6 est validée sur ce HEAD. Cette validation n’autorise aucun déploiement.
 
 ## 29. Préparation de la recette mobile
 
@@ -181,7 +187,7 @@ Essais physiques **NON TESTÉ**. iOS **NON TESTÉ**. Environnement de recette no
 
 ## 31. Décision motivée
 
-**GO local** pour le développement du lot 6. La CI du commit de code et du HEAD documentaire est réussie.
+**GO local** pour le développement du lot 6. La CI du commit de code et du HEAD `b97f592` est réussie.
 **NO GO production.**
 **NO GO activation PTI.**
 Aucun GO local n’autorise un déploiement, une fusion sur `main` ou une publication mobile.
