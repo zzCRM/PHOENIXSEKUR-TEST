@@ -6,6 +6,19 @@ import { generateDueRandomRounds } from './randomRoundPlanner.js';
 import { escalateDueAlerts } from './escalationService.js';
 import { runDueSupervisionReports } from './supervisionReports.js';
 import { expireDuePendingSessions } from './clockingService.js';
+import {
+  claimCriticalJob,
+  finishCriticalJob,
+  recoverStuckCriticalJobs,
+  RESERVED_SLOTS,
+} from './ptiCriticalQueue.js';
+import {
+  escalateDuePtiAlerts,
+  processDueCheckIns,
+  processNotifyJob,
+  supervisePtiDevices,
+  transmitDuePreAlerts,
+} from './ptiEngine.js';
 
 const LOCK_MS = 2 * 60 * 1000;
 const STALE_WORKER_MS = 90 * 1000;
@@ -18,6 +31,7 @@ export const JOB_KINDS = [
   'report_tick',
   'pending_expiry_tick',
   'snapshot_tick',
+  'pti_tick',
 ];
 
 function backoffMs(attempts) {
@@ -84,7 +98,40 @@ async function runKind(job) {
   if (job.kind === 'report_tick') return runDueSupervisionReports();
   if (job.kind === 'pending_expiry_tick') return expireDuePendingSessions();
   if (job.kind === 'snapshot_tick') return writeSnapshots();
+  if (job.kind === 'pti_tick') {
+    const pre = await transmitDuePreAlerts();
+    const checks = await processDueCheckIns();
+    const escalated = await escalateDuePtiAlerts();
+    const devices = await supervisePtiDevices();
+    return { pre: pre.length, checks: checks.length, escalated: escalated.length, devices: devices.length };
+  }
   return { ignored: true };
+}
+
+async function runCriticalKind(job) {
+  if (job.kind === 'pti_notify') return processNotifyJob(job);
+  return { ignored: true };
+}
+
+export async function drainCriticalQueue(workerId, { slots = RESERVED_SLOTS } = {}) {
+  await recoverStuckCriticalJobs();
+  const claimed = [];
+  for (let i = 0; i < slots; i += 1) {
+    const job = await claimCriticalJob(workerId);
+    if (!job) break;
+    try {
+      if (process.env.PHOENIX_TEST_FAIL_PTI_NOTIFY === '1' && job.kind === 'pti_notify') {
+        throw new Error('Échec de notification PTI simulé.');
+      }
+      const result = await runCriticalKind(job);
+      await finishCriticalJob(job, { ok: true });
+      claimed.push({ ok: true, result });
+    } catch (err) {
+      await finishCriticalJob(job, { ok: false, error: err.message });
+      claimed.push({ ok: false, error: err.message });
+    }
+  }
+  return claimed;
 }
 
 async function writeSnapshots() {
@@ -200,6 +247,7 @@ export async function workerHealth({ now = new Date() } = {}) {
 }
 
 export async function runWorkerOnce(workerId = `worker-${process.pid}`) {
+  const critical = await drainCriticalQueue(workerId);
   await recoverStuckJobs();
   await ensurePeriodicJobs();
   await touchHeartbeat(workerId, {});
@@ -209,7 +257,7 @@ export async function runWorkerOnce(workerId = `worker-${process.pid}`) {
     if (!job) break;
     claimed.push(await executeClaimedJob(job, workerId));
   }
-  return claimed;
+  return { critical, ordinary: claimed };
 }
 
 export async function startWorkerLoop({ workerId = `worker-${process.pid}`, intervalMs = 15000 } = {}) {

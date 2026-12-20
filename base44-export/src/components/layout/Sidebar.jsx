@@ -53,6 +53,7 @@ const baseNavGroups = [
       { icon: ScanLine, label: 'Points de contrôle', shortLabel: 'Contrôles', path: '/points-controle' },
       { icon: ShieldCheck, label: 'Postes de sécurité', shortLabel: 'Postes', path: '/postes' },
       { icon: AlertTriangle, label: 'Protection PTI', shortLabel: 'PTI', path: '/pti' },
+      { icon: AlertTriangle, label: 'Centre PTI', shortLabel: 'SOS', path: '/pti-supervision' },
     ],
   },
   {

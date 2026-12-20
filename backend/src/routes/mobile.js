@@ -13,11 +13,13 @@ import {
 } from '../lib/mobileService.js';
 import { ClockingError } from '../lib/clockingService.js';
 import { recordDeviceHeartbeat } from '../lib/deviceHeartbeat.js';
+import { endProtection, receiveDistress, recordDeviceState, startProtection } from '../lib/ptiEngine.js';
+import { PtiError } from '../lib/ptiEngine.js';
 
 const router = Router();
 
 function send(res, err) {
-  if (err instanceof MobileError || err instanceof ClockingError) {
+  if (err instanceof MobileError || err instanceof ClockingError || err instanceof PtiError) {
     return res.status(err.status).json({ error: err.message, code: err.code });
   }
   console.error('Mobile error', err);
@@ -85,6 +87,38 @@ router.post('/push/register', async (req, res) => {
 router.post('/push/:id/revoke', async (req, res) => {
   try {
     res.json(await revokePush(req.user, req.params.id));
+  } catch (err) {
+    send(res, err);
+  }
+});
+
+router.post('/pti/sos', async (req, res) => {
+  try {
+    res.status(201).json(await receiveDistress(req.user, { ...(req.body || {}), type: 'sos' }));
+  } catch (err) {
+    send(res, err);
+  }
+});
+
+router.post('/pti/protection/start', async (req, res) => {
+  try {
+    res.status(201).json(await startProtection(req.user, req.body || {}));
+  } catch (err) {
+    send(res, err);
+  }
+});
+
+router.post('/pti/protection/end', async (req, res) => {
+  try {
+    res.json(await endProtection(req.user, req.body || {}));
+  } catch (err) {
+    send(res, err);
+  }
+});
+
+router.post('/pti/device', async (req, res) => {
+  try {
+    res.status(201).json(await recordDeviceState(req.user, req.body || {}));
   } catch (err) {
     send(res, err);
   }

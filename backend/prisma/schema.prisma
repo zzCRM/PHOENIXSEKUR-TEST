@@ -1483,3 +1483,276 @@ model SupervisionReportSchedule {
   @@unique([companyId, kind])
   @@map("supervision_report_schedules")
 }
+
+// ─── Lot 7 : PTI / DATI, sessions de protection, file critique ───────────────
+
+model PtiPolicy {
+  id        String   @id
+  companyId String   @map("company_id")
+  scopeKey  String   @map("scope_key")
+  agencyId  String?  @map("agency_id")
+  siteId    String?  @map("site_id")
+  postId    String?  @map("post_id")
+  payload   Json     @default("{}")
+  active    Boolean  @default(true)
+  updatedBy String   @map("updated_by")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([companyId, scopeKey])
+  @@index([companyId])
+  @@map("pti_policies")
+}
+
+model PtiProtectionSession {
+  id              String    @id
+  companyId       String    @map("company_id")
+  agentId         String    @map("agent_id")
+  userId          String    @map("user_id")
+  workSessionId   String?   @map("work_session_id")
+  siteId          String?   @map("site_id")
+  postId          String?   @map("post_id")
+  status          String    @default("activation_demandee")
+  degradedReasons Json      @default("[]") @map("degraded_reasons")
+  prerequisites   Json      @default("{}")
+  startedAt       DateTime  @default(now()) @map("started_at")
+  endedAt         DateTime? @map("ended_at")
+  endReason       String?   @map("end_reason")
+  testMode        Boolean   @default(false) @map("test_mode")
+
+  @@unique([companyId, id])
+  @@index([companyId, agentId, status])
+  @@map("pti_protection_sessions")
+}
+
+model PtiDeviceState {
+  id                   String    @id
+  companyId            String    @map("company_id")
+  deviceId             String    @map("device_id")
+  agentId              String    @map("agent_id")
+  userId               String    @map("user_id")
+  protectionSessionId  String?   @map("protection_session_id")
+  batteryLevel         Float?    @map("battery_level")
+  communicationState   String    @default("inconnue") @map("communication_state")
+  permissions          Json      @default("{}")
+  sensors              Json      @default("{}")
+  lastCommunicationAt  DateTime  @default(now()) @map("last_communication_at")
+  lastLatitude         Float?    @map("last_latitude")
+  lastLongitude        Float?    @map("last_longitude")
+  lastAccuracyM        Float?    @map("last_accuracy_m")
+  lastLocatedAt        DateTime? @map("last_located_at")
+  locationState        String    @default("inconnue") @map("location_state")
+  cause                String    @default("etat_inconnu")
+
+  @@unique([companyId, deviceId])
+  @@index([companyId, lastCommunicationAt])
+  @@map("pti_device_states")
+}
+
+model PtiAlert {
+  id                   String    @id
+  companyId            String    @map("company_id")
+  clientEventId        String    @map("client_event_id")
+  agentId              String    @map("agent_id")
+  userId               String    @map("user_id")
+  protectionSessionId  String?   @map("protection_session_id")
+  workSessionId        String?   @map("work_session_id")
+  siteId               String?   @map("site_id")
+  postId               String?   @map("post_id")
+  alertType            String    @map("alert_type")
+  triggerKind          String    @map("trigger_kind")
+  severity             String    @default("critique")
+  status               String    @default("recue_serveur")
+  localStatus          String?   @map("local_status")
+  testMode             Boolean   @default(false) @map("test_mode")
+  capturedAt           DateTime  @map("captured_at")
+  receivedAt           DateTime  @default(now()) @map("received_at")
+  queuedAt             DateTime? @map("queued_at")
+  firstNotifyAt        DateTime? @map("first_notify_at")
+  acknowledgedAt       DateTime? @map("acknowledged_at")
+  takenOverAt          DateTime? @map("taken_over_at")
+  interventionAt       DateTime? @map("intervention_at")
+  securedAt            DateTime? @map("secured_at")
+  closedAt             DateTime? @map("closed_at")
+  closeReason          String?   @map("close_reason")
+  latitude             Float?
+  longitude            Float?
+  accuracyM            Float?    @map("accuracy_m")
+  locatedAt            DateTime? @map("located_at")
+  locationState        String    @default("inconnue") @map("location_state")
+  communicationState   String    @default("inconnue") @map("communication_state")
+  batteryLevel         Float?    @map("battery_level")
+  details              Json      @default("{}")
+
+  @@unique([companyId, id])
+  @@unique([companyId, clientEventId])
+  @@index([companyId, status, receivedAt])
+  @@index([companyId, agentId, status])
+  @@map("pti_alerts")
+}
+
+model PtiAlertEvent {
+  id         String   @id
+  companyId  String   @map("company_id")
+  alertId    String   @map("alert_id")
+  actorId    String?  @map("actor_id")
+  kind       String
+  fromStatus String?  @map("from_status")
+  toStatus   String?  @map("to_status")
+  comment    String?
+  payload    Json     @default("{}")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([companyId, alertId, createdAt])
+  @@map("pti_alert_events")
+}
+
+model PtiPreAlert {
+  id              String    @id
+  companyId       String    @map("company_id")
+  agentId         String    @map("agent_id")
+  userId          String    @map("user_id")
+  protectionSessionId String? @map("protection_session_id")
+  alertType       String    @map("alert_type")
+  status          String    @default("ouverte")
+  startedAt       DateTime  @default(now()) @map("started_at")
+  deadlineAt      DateTime  @map("deadline_at")
+  cancelledAt     DateTime? @map("cancelled_at")
+  cancelReason    String?   @map("cancel_reason")
+  transmittedAt   DateTime? @map("transmitted_at")
+  alertId         String?   @map("alert_id")
+  clientEventId   String    @map("client_event_id")
+  payload         Json      @default("{}")
+
+  @@unique([companyId, clientEventId])
+  @@index([companyId, status, deadlineAt])
+  @@map("pti_pre_alerts")
+}
+
+model PtiAcknowledgement {
+  id             String   @id
+  companyId      String   @map("company_id")
+  alertId        String   @map("alert_id")
+  actorId        String   @map("actor_id")
+  acknowledgedAt DateTime @default(now()) @map("acknowledged_at")
+  comment        String?
+
+  @@index([companyId, alertId])
+  @@map("pti_acknowledgements")
+}
+
+model PtiEscalation {
+  id          String   @id
+  companyId   String   @map("company_id")
+  alertId     String   @map("alert_id")
+  fromLevel   Int      @map("from_level")
+  toLevel     Int      @map("to_level")
+  reason      String
+  recipientId String?  @map("recipient_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([companyId, alertId])
+  @@map("pti_escalations")
+}
+
+model PtiIntervention {
+  id           String    @id
+  companyId    String    @map("company_id")
+  alertId      String    @map("alert_id")
+  assigneeId   String?   @map("assignee_id")
+  assignedBy   String    @map("assigned_by")
+  status       String    @default("affectee")
+  measures     String?
+  contactNote  String?   @map("contact_note")
+  startedAt    DateTime  @default(now()) @map("started_at")
+  securedAt    DateTime? @map("secured_at")
+
+  @@index([companyId, alertId])
+  @@map("pti_interventions")
+}
+
+model PtiCheckIn {
+  id                   String    @id
+  companyId            String    @map("company_id")
+  protectionSessionId  String    @map("protection_session_id")
+  agentId              String    @map("agent_id")
+  dueAt                DateTime  @map("due_at")
+  remindAt             DateTime? @map("remind_at")
+  respondedAt          DateTime? @map("responded_at")
+  status               String    @default("attendu")
+  alertId              String?   @map("alert_id")
+
+  @@index([companyId, status, dueAt])
+  @@map("pti_check_ins")
+}
+
+model PtiDelivery {
+  id              String    @id
+  companyId       String    @map("company_id")
+  alertId         String    @map("alert_id")
+  notificationId  String?   @map("notification_id")
+  channel         String
+  recipient       String
+  status          String    @default("demande")
+  requestedAt     DateTime  @default(now()) @map("requested_at")
+  acceptedAt      DateTime? @map("accepted_at")
+  deliveredAt     DateTime? @map("delivered_at")
+  readAt          DateTime? @map("read_at")
+  lastError       String?   @map("last_error")
+
+  @@index([companyId, alertId])
+  @@map("pti_deliveries")
+}
+
+model PtiTestSession {
+  id          String    @id
+  companyId   String    @map("company_id")
+  startedBy   String    @map("started_by")
+  status      String    @default("ouverte")
+  startedAt   DateTime  @default(now()) @map("started_at")
+  endedAt     DateTime? @map("ended_at")
+  payload     Json      @default("{}")
+
+  @@index([companyId, status])
+  @@map("pti_test_sessions")
+}
+
+model PtiCriticalJob {
+  id             String    @id
+  companyId      String    @map("company_id")
+  alertId        String?   @map("alert_id")
+  kind           String
+  idempotencyKey String    @map("idempotency_key")
+  status         String    @default("pending")
+  priority       Int       @default(100)
+  payload        Json      @default("{}")
+  attempts       Int       @default(0)
+  maxAttempts    Int       @default(12) @map("max_attempts")
+  nextRunAt      DateTime  @default(now()) @map("next_run_at")
+  lockedBy       String?   @map("locked_by")
+  lockedUntil    DateTime? @map("locked_until")
+  lastError      String?   @map("last_error")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  startedAt      DateTime? @map("started_at")
+  finishedAt     DateTime? @map("finished_at")
+
+  @@unique([companyId, idempotencyKey])
+  @@index([status, priority, nextRunAt])
+  @@map("pti_critical_jobs")
+}
+
+model PtiLatencySample {
+  id                    String   @id
+  companyId             String   @map("company_id")
+  alertId               String   @map("alert_id")
+  receiveMs             Int?     @map("receive_ms")
+  createMs              Int?     @map("create_ms")
+  queueMs               Int?     @map("queue_ms")
+  firstNotifyMs         Int?     @map("first_notify_ms")
+  escalateMs            Int?     @map("escalate_ms")
+  capturedAt            DateTime @map("captured_at")
+  receivedAt            DateTime @map("received_at")
+  createdAt             DateTime @default(now()) @map("created_at")
+
+  @@index([companyId, createdAt])
+  @@map("pti_latency_samples")
+}

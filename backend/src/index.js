@@ -70,6 +70,16 @@ app.get('/health/worker', async (_req, res) => {
   }
 });
 
+app.get('/health/pti', async (_req, res) => {
+  try {
+    const { ptiHealth } = await import('./lib/ptiCenter.js');
+    const health = await ptiHealth();
+    res.status(health.available ? 200 : 503).json(health);
+  } catch (err) {
+    res.status(503).json({ available: false, error: err.message });
+  }
+});
+
 app.get('/api/config/google-maps-key', (req, res) => {
   if (!req.user) return res.status(401).json({ error: 'Authentication required' });
   const key = process.env.GOOGLE_MAPS_BROWSER_KEY || '';

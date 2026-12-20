@@ -731,7 +731,9 @@ export async function endService(user, sessionId, body = {}) {
       sourceType: 'ServiceSession',
       sourceId: updated.id,
     });
-    return { session: updated };
+    const { noteWorkSessionEnded } = await import('./ptiEngine.js');
+    const pti = await noteWorkSessionEnded(updated.companyId, updated.agentId);
+    return { session: updated, pti };
   });
 }
 
@@ -967,7 +969,9 @@ export async function closeServiceAdministratively(user, sessionId, body = {}) {
       sourceType: 'ServiceSession',
       sourceId: session.id,
     });
-    return { session: updated, closed_administratively: true };
+    const { noteWorkSessionEnded } = await import('./ptiEngine.js');
+    const pti = await noteWorkSessionEnded(updated.companyId, updated.agentId);
+    return { session: updated, closed_administratively: true, pti };
   });
 }
 

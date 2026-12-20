@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { prisma } from './prisma.js';
 
-const TEST_RECIPIENT = /@(lot6\.test|example\.test|phoenix\.test)$/i;
+const TEST_RECIPIENT = /@(lot7\.test|lot6\.test|example\.test|phoenix\.test)$/i;
 const BLOCKED_CHANNELS_WITHOUT_CERTS = new Set(['apns', 'fcm']);
 
 export class NotificationError extends Error {
