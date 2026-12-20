@@ -18,15 +18,45 @@ Un GO local ou une CI verte ne constitue jamais une autorisation de déploiement
 
 - Commit de code : `f68cdf592e9b1197234ab5c7564839f0b8078065`
 - Correctif d’ordre de migration : `11dc83be40db428eceb3a92d626a426e644ea4e9`
-- Commit final de la branche : HEAD publié de `cursor/lot8-exploitation-terrain-0ef1`, y compris la consignation de ce rapport
+- HEAD documentaire dont la CI est consignée ci-dessous : `1942514c5efe9493a4611ec2b07cea73f8114fc5`
+- Commit final de la branche : HEAD publié de `cursor/lot8-exploitation-terrain-0ef1`, y compris la consignation de cette CI
 - PR 23 non fusionnée, base `cursor/lot7-pti-dati-0ef1`
 
 ## 3. Fichiers modifiés
 
-Backend : `opsEngine`, `opsState`, `opsDetect`, `opsReports`, routes `/api/ops` et `/api/mobile/ops`, worker `ops_tick`, `supervisionDetect`, `clockingService`, protection CRUD générique, migration `a10_lot8_exploitation`, tests `lot8.ops.test.js` et `lot8.load.test.js`.
-Application web : `/exploitation`, `Exploitation.jsx`, `opsClient.js`, portail client.
-Application mobile : onglet Exploitation, état `conflit` de la file hors connexion.
-Documentation : `docs/LOT8-EXPLOITATION.md`, `docs/LOT8-ESSAIS.md`, ce rapport.
+Fichiers du diff depuis `09c1349` :
+
+- `.github/workflows/ci-test.yml`
+- `backend/prisma/migrations/a10_lot8_exploitation/migration.sql`
+- `backend/prisma/schema.prisma`
+- `backend/src/index.js`
+- `backend/src/lib/clockingService.js`
+- `backend/src/lib/localDbGuard.js`
+- `backend/src/lib/lot8TestCleanup.js`
+- `backend/src/lib/opsDetect.js`
+- `backend/src/lib/opsEngine.js`
+- `backend/src/lib/opsReports.js`
+- `backend/src/lib/opsState.js`
+- `backend/src/lib/supervisionDetect.js`
+- `backend/src/lib/workerEngine.js`
+- `backend/src/lot8.load.test.js`
+- `backend/src/lot8.ops.test.js`
+- `backend/src/routes/entities.js`
+- `backend/src/routes/mobile.js`
+- `backend/src/routes/ops.js`
+- `base44-export/src/App.jsx`
+- `base44-export/src/api/opsClient.js`
+- `base44-export/src/components/layout/Sidebar.jsx`
+- `base44-export/src/lib/opsUi.js`
+- `base44-export/src/lib/opsUi.test.js`
+- `base44-export/src/pages/EspaceClient.jsx`
+- `base44-export/src/pages/Exploitation.jsx`
+- `docs/LOT8-ESSAIS.md`
+- `docs/LOT8-EXPLOITATION.md`
+- `docs/LOT8-RAPPORT.md`
+- `mobile-agent/src/App.jsx`
+- `mobile-agent/src/offlineQueue.js`
+- `mobile-agent/src/offlineQueue.test.js`
 
 ## 4. Corrections préalables
 
@@ -225,7 +255,14 @@ HEAD `11dc83be40db428eceb3a92d626a426e644ea4e9`, 20 décembre 2026 vers 23:40–
 - run pull request `50689853274`, job `156414341007` : migrations 0 à 9 puis `a10_lot8_exploitation`, backend 203/203, frontend 45/45, mobile 6/6, builds succès
 - run push `50689847459`, job `156414323812` : mêmes résultats
 
+HEAD `1942514c5efe9493a4611ec2b07cea73f8114fc5`, 20 décembre 2026 vers 23:44–23:46 heure de Paris :
+
+- run pull request `50690285497`, job `156415742012` : migrations 0 à 9 puis `a10_lot8_exploitation`, backend 203/203, frontend 45/45, mobile 6/6, builds succès
+- run push `50690280621`, job `156415727773` : mêmes résultats
+
 HEAD précédent `f68cdf5` : CI en échec sur l’ordre de migration. Corrigé.
+
+La CI de test du lot 8 est validée sur le HEAD documentaire. Cette validation n’autorise aucun déploiement.
 
 ## 36. Essais physiques réellement réalisés
 
