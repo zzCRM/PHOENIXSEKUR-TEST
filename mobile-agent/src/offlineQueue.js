@@ -63,4 +63,4 @@ export function backoff(attempts) {
   return Math.min(60_000, 1000 * (2 ** Math.max(0, attempts)));
 }
 
-export const QUEUE_STATES = ['enregistre_localement', 'en_attente', 'confirme', 'refuse', 'expire'];
+export const QUEUE_STATES = ['enregistre_localement', 'en_attente', 'confirme', 'refuse', 'conflit', 'expire'];

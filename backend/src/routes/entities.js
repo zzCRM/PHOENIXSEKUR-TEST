@@ -221,6 +221,12 @@ router.post('/:entityName', async (req, res) => {
     if (entityName === 'Alerte' && (req.body?.pti === true || req.body?.type === 'sos')) {
       return res.status(403).json({ error: 'Une alerte PTI passe uniquement par le moteur PTI.' });
     }
+    if (entityName === 'PretMateriel' && req.body?.ops_inventory === true) {
+      return res.status(403).json({ error: 'L’inventaire opérationnel passe uniquement par le moteur d’exploitation.' });
+    }
+    if (entityName === 'BonIntervention' && req.body?.field_ops === true) {
+      return res.status(403).json({ error: 'Une intervention terrain passe uniquement par le moteur d’exploitation.' });
+    }
     if (entityName === 'MainCourante') {
       try {
         if (req.body?.correction_of) {

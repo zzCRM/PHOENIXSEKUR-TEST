@@ -1756,3 +1756,548 @@ model PtiLatencySample {
   @@index([companyId, createdAt])
   @@map("pti_latency_samples")
 }
+
+// ─── Lot 8 : exploitation terrain ──────────────────────────────────────────
+
+model OpsVisitor {
+  id          String   @id
+  companyId   String   @map("company_id")
+  lastName    String?  @map("last_name")
+  firstName   String?  @map("first_name")
+  companyName String?  @map("company_name")
+  customFields Json    @default("{}") @map("custom_fields")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@unique([companyId, id])
+  @@index([companyId])
+  @@map("ops_visitors")
+}
+
+model OpsVisitorVisit {
+  id              String    @id
+  companyId       String    @map("company_id")
+  visitorId       String    @map("visitor_id")
+  clientId        String?   @map("client_id")
+  siteId          String    @map("site_id")
+  postId          String?   @map("post_id")
+  hostName        String?   @map("host_name")
+  reason          String?
+  kind            String    @default("visite")
+  status          String    @default("preenregistre")
+  appointmentAt   DateTime? @map("appointment_at")
+  arrivedAt       DateTime? @map("arrived_at")
+  departedAt      DateTime? @map("departed_at")
+  authorized      Boolean   @default(false)
+  refuseReason    String?   @map("refuse_reason")
+  badgeId         String?   @map("badge_id")
+  recordedBy      String    @map("recorded_by")
+  clientEventId   String?   @map("client_event_id")
+  customFields    Json      @default("{}") @map("custom_fields")
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  @@unique([companyId, id])
+  @@unique([companyId, clientEventId])
+  @@index([companyId, siteId, status])
+  @@map("ops_visitor_visits")
+}
+
+model OpsVisitorBadge {
+  id        String   @id
+  companyId String   @map("company_id")
+  siteId    String   @map("site_id")
+  reference String
+  label     String?
+  status    String   @default("disponible")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([companyId, id])
+  @@unique([companyId, siteId, reference])
+  @@index([companyId, status])
+  @@map("ops_visitor_badges")
+}
+
+model OpsBadgeAssignment {
+  id           String    @id
+  companyId    String    @map("company_id")
+  badgeId      String    @map("badge_id")
+  visitId      String    @map("visit_id")
+  assignedBy   String    @map("assigned_by")
+  assignedAt   DateTime  @default(now()) @map("assigned_at")
+  returnedAt   DateTime? @map("returned_at")
+  status       String    @default("attribue")
+  notes        String?
+
+  @@unique([companyId, id])
+  @@index([companyId, badgeId, status])
+  @@map("ops_badge_assignments")
+}
+
+model OpsAccessAuthorization {
+  id            String    @id
+  companyId     String    @map("company_id")
+  siteId        String    @map("site_id")
+  postId        String?   @map("post_id")
+  subjectKind   String    @map("subject_kind")
+  subjectName   String    @map("subject_name")
+  zones         Json      @default("[]")
+  validFrom     DateTime  @map("valid_from")
+  validUntil    DateTime  @map("valid_until")
+  hours         Json      @default("{}")
+  status        String    @default("active")
+  createdBy     String    @map("created_by")
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  @@unique([companyId, id])
+  @@index([companyId, siteId, status])
+  @@map("ops_access_authorizations")
+}
+
+model OpsAccessEvent {
+  id              String   @id
+  companyId       String   @map("company_id")
+  siteId          String   @map("site_id")
+  postId          String?  @map("post_id")
+  authorizationId String?  @map("authorization_id")
+  subjectKind     String   @map("subject_kind")
+  subjectName     String   @map("subject_name")
+  direction       String
+  result          String
+  reason          String?
+  zone            String?
+  recordedBy      String   @map("recorded_by")
+  occurredAt      DateTime @default(now()) @map("occurred_at")
+  clientEventId   String?  @map("client_event_id")
+  hardwareCommand Boolean  @default(false) @map("hardware_command")
+
+  @@unique([companyId, id])
+  @@unique([companyId, clientEventId])
+  @@index([companyId, siteId, occurredAt])
+  @@map("ops_access_events")
+}
+
+model OpsVehicleVisit {
+  id          String    @id
+  companyId   String    @map("company_id")
+  siteId      String    @map("site_id")
+  plate       String?
+  driverName  String?   @map("driver_name")
+  purpose     String?
+  arrivedAt   DateTime  @default(now()) @map("arrived_at")
+  departedAt  DateTime? @map("departed_at")
+  status      String    @default("present")
+  recordedBy  String    @map("recorded_by")
+
+  @@unique([companyId, id])
+  @@index([companyId, siteId, status])
+  @@map("ops_vehicle_visits")
+}
+
+model OpsKeyAsset {
+  id          String   @id
+  companyId   String   @map("company_id")
+  siteId      String   @map("site_id")
+  postId      String?  @map("post_id")
+  reference   String
+  name        String
+  room        String?
+  keyType     String   @map("key_type")
+  status      String   @default("disponible")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@unique([companyId, id])
+  @@unique([companyId, siteId, reference])
+  @@index([companyId, status])
+  @@map("ops_key_assets")
+}
+
+model OpsKeyLoan {
+  id                 String    @id
+  companyId          String    @map("company_id")
+  keyId              String    @map("key_id")
+  siteId             String    @map("site_id")
+  issuedBy           String    @map("issued_by")
+  beneficiaryUserId  String?   @map("beneficiary_user_id")
+  beneficiaryName    String    @map("beneficiary_name")
+  issuedAt           DateTime  @default(now()) @map("issued_at")
+  dueAt              DateTime? @map("due_at")
+  returnedAt         DateTime? @map("returned_at")
+  reason             String?
+  notes              String?
+  beneficiaryAck     Boolean   @default(false) @map("beneficiary_ack")
+  status             String    @default("emprunte")
+
+  @@unique([companyId, id])
+  @@index([companyId, keyId, status])
+  @@map("ops_key_loans")
+}
+
+model OpsKeyMovement {
+  id          String   @id
+  companyId   String   @map("company_id")
+  keyId       String   @map("key_id")
+  loanId      String?  @map("loan_id")
+  siteId      String   @map("site_id")
+  kind        String
+  actorId     String   @map("actor_id")
+  beneficiary String?
+  reason      String?
+  notes       String?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([companyId, keyId, createdAt])
+  @@map("ops_key_movements")
+}
+
+model OpsServiceHandover {
+  id                  String    @id
+  companyId           String    @map("company_id")
+  siteId              String    @map("site_id")
+  postId              String?   @map("post_id")
+  outgoingAgentId     String    @map("outgoing_agent_id")
+  incomingAgentId     String?   @map("incoming_agent_id")
+  outgoingSessionId   String?   @map("outgoing_session_id")
+  incomingSessionId   String?   @map("incoming_session_id")
+  outgoingVacationId  String?   @map("outgoing_vacation_id")
+  incomingVacationId  String?   @map("incoming_vacation_id")
+  status              String    @default("brouillon")
+  snapshot            Json      @default("{}")
+  observations        String?
+  cancelReason        String?   @map("cancel_reason")
+  adminException      Boolean   @default(false) @map("admin_exception")
+  incomingAbsent      Boolean   @default(false) @map("incoming_absent")
+  createdBy           String    @map("created_by")
+  createdAt           DateTime  @default(now()) @map("created_at")
+  transmittedAt       DateTime? @map("transmitted_at")
+
+  @@unique([companyId, id])
+  @@index([companyId, siteId, status])
+  @@map("ops_service_handovers")
+}
+
+model OpsHandoverItem {
+  id          String  @id
+  companyId   String  @map("company_id")
+  handoverId  String  @map("handover_id")
+  kind        String
+  label       String
+  payload     Json    @default("{}")
+  required    Boolean @default(true)
+
+  @@index([companyId, handoverId])
+  @@map("ops_handover_items")
+}
+
+model OpsHandoverAcknowledgement {
+  id          String   @id
+  companyId   String   @map("company_id")
+  handoverId  String   @map("handover_id")
+  agentId     String   @map("agent_id")
+  userId      String   @map("user_id")
+  role        String
+  decision    String
+  comment     String?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@unique([companyId, handoverId, role])
+  @@index([companyId, handoverId])
+  @@map("ops_handover_acknowledgements")
+}
+
+model OpsFieldIntervention {
+  id              String    @id
+  companyId       String    @map("company_id")
+  clientId        String?   @map("client_id")
+  siteId          String    @map("site_id")
+  postId          String?   @map("post_id")
+  reason          String
+  kind            String    @default("ponctuelle")
+  priority        String    @default("normale")
+  status          String    @default("demandee")
+  assigneeAgentId String?   @map("assignee_agent_id")
+  requestedAt     DateTime  @default(now()) @map("requested_at")
+  assignedAt      DateTime? @map("assigned_at")
+  departedAt      DateTime? @map("departed_at")
+  arrivedAt       DateTime? @map("arrived_at")
+  arrivalVerified Boolean   @default(false) @map("arrival_verified")
+  startedAt       DateTime? @map("started_at")
+  endedAt         DateTime? @map("ended_at")
+  observations    String?
+  measures        String?
+  result          String?
+  attachments     Json      @default("[]")
+  createdBy       String    @map("created_by")
+
+  @@unique([companyId, id])
+  @@index([companyId, status, requestedAt])
+  @@map("ops_field_interventions")
+}
+
+model OpsInterventionEvent {
+  id              String   @id
+  companyId       String   @map("company_id")
+  interventionId  String   @map("intervention_id")
+  actorId         String   @map("actor_id")
+  kind            String
+  fromStatus      String?  @map("from_status")
+  toStatus        String?  @map("to_status")
+  assigneeAgentId String?  @map("assignee_agent_id")
+  comment         String?
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  @@index([companyId, interventionId, createdAt])
+  @@map("ops_intervention_events")
+}
+
+model OpsQualityTemplate {
+  id        String   @id
+  companyId String   @map("company_id")
+  name      String
+  siteId    String?  @map("site_id")
+  postId    String?  @map("post_id")
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([companyId, id])
+  @@map("ops_quality_templates")
+}
+
+model OpsQualityTemplateVersion {
+  id          String   @id
+  companyId   String   @map("company_id")
+  templateId  String   @map("template_id")
+  version     Int
+  criteria    Json
+  thresholds  Json     @default("{}")
+  createdBy   String   @map("created_by")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@unique([companyId, templateId, version])
+  @@unique([companyId, id])
+  @@map("ops_quality_template_versions")
+}
+
+model OpsQualityInspection {
+  id              String    @id
+  companyId       String    @map("company_id")
+  templateId      String    @map("template_id")
+  versionId       String    @map("version_id")
+  siteId          String?   @map("site_id")
+  postId          String?   @map("post_id")
+  agentId         String?   @map("agent_id")
+  inspectorId     String    @map("inspector_id")
+  kind            String
+  status          String    @default("en_cours")
+  score           Float?
+  criticalFail    Boolean   @default(false) @map("critical_fail")
+  notifyAgent     Boolean   @default(false) @map("notify_agent")
+  startedAt       DateTime  @default(now()) @map("started_at")
+  endedAt         DateTime? @map("ended_at")
+  observations    String?
+
+  @@unique([companyId, id])
+  @@index([companyId, siteId, kind])
+  @@map("ops_quality_inspections")
+}
+
+model OpsQualityAnswer {
+  id            String  @id
+  companyId     String  @map("company_id")
+  inspectionId  String  @map("inspection_id")
+  criterionId   String  @map("criterion_id")
+  value         Json
+  notApplicable Boolean @default(false) @map("not_applicable")
+  observation   String?
+  attachments   Json    @default("[]")
+
+  @@unique([companyId, inspectionId, criterionId])
+  @@map("ops_quality_answers")
+}
+
+model OpsNonConformity {
+  id            String    @id
+  companyId     String    @map("company_id")
+  inspectionId  String?   @map("inspection_id")
+  incidentId    String?   @map("incident_id")
+  siteId        String?   @map("site_id")
+  severity      String
+  origin        String
+  description   String
+  ownerUserId   String?   @map("owner_user_id")
+  dueAt         DateTime? @map("due_at")
+  status        String    @default("a_traiter")
+  critical      Boolean   @default(false)
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  @@unique([companyId, id])
+  @@index([companyId, status])
+  @@map("ops_non_conformities")
+}
+
+model OpsCorrectiveAction {
+  id              String    @id
+  companyId       String    @map("company_id")
+  nonConformityId String    @map("non_conformity_id")
+  description     String
+  ownerUserId     String?   @map("owner_user_id")
+  dueAt           DateTime? @map("due_at")
+  evidence        Json      @default("[]")
+  status          String    @default("a_traiter")
+  verifiedAt      DateTime? @map("verified_at")
+  closedAt        DateTime? @map("closed_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  @@unique([companyId, id])
+  @@index([companyId, status, dueAt])
+  @@map("ops_corrective_actions")
+}
+
+model OpsChecklistTemplate {
+  id        String   @id
+  companyId String   @map("company_id")
+  name      String
+  kind      String
+  siteId    String?  @map("site_id")
+  postId    String?  @map("post_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([companyId, id])
+  @@map("ops_checklist_templates")
+}
+
+model OpsChecklistTemplateVersion {
+  id          String   @id
+  companyId   String   @map("company_id")
+  templateId  String   @map("template_id")
+  version     Int
+  items       Json
+  createdBy   String   @map("created_by")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@unique([companyId, templateId, version])
+  @@unique([companyId, id])
+  @@map("ops_checklist_template_versions")
+}
+
+model OpsChecklistExecution {
+  id          String    @id
+  companyId   String    @map("company_id")
+  templateId  String    @map("template_id")
+  versionId   String    @map("version_id")
+  siteId      String?   @map("site_id")
+  postId      String?   @map("post_id")
+  agentId     String?   @map("agent_id")
+  answers     Json      @default("{}")
+  status      String    @default("en_cours")
+  startedAt   DateTime  @default(now()) @map("started_at")
+  completedAt DateTime? @map("completed_at")
+
+  @@unique([companyId, id])
+  @@map("ops_checklist_executions")
+}
+
+model OpsOperationalTask {
+  id            String    @id
+  companyId     String    @map("company_id")
+  siteId        String?   @map("site_id")
+  postId        String?   @map("post_id")
+  assigneeId    String?   @map("assignee_id")
+  title         String
+  kind          String    @default("ponctuelle")
+  mandatory     Boolean   @default(false)
+  dueAt         DateTime? @map("due_at")
+  evidenceRequired Boolean @default(false) @map("evidence_required")
+  status        String    @default("ouverte")
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  @@unique([companyId, id])
+  @@index([companyId, status, dueAt])
+  @@map("ops_operational_tasks")
+}
+
+model OpsEquipmentAsset {
+  id        String   @id
+  companyId String   @map("company_id")
+  siteId    String?  @map("site_id")
+  reference String
+  name      String
+  category  String
+  status    String   @default("disponible")
+  condition String   @default("bon")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([companyId, id])
+  @@unique([companyId, reference])
+  @@map("ops_equipment_assets")
+}
+
+model OpsEquipmentAssignment {
+  id          String    @id
+  companyId   String    @map("company_id")
+  assetId     String    @map("asset_id")
+  agentId     String?   @map("agent_id")
+  assignedBy  String    @map("assigned_by")
+  assignedAt  DateTime  @default(now()) @map("assigned_at")
+  returnedAt  DateTime? @map("returned_at")
+  status      String    @default("attribue")
+  notes       String?
+
+  @@unique([companyId, id])
+  @@index([companyId, assetId, status])
+  @@map("ops_equipment_assignments")
+}
+
+model OpsInternalMessage {
+  id          String   @id
+  companyId   String   @map("company_id")
+  senderId    String   @map("sender_id")
+  scopeKind   String   @map("scope_kind")
+  scopeId     String?  @map("scope_id")
+  recipientId String?  @map("recipient_id")
+  urgent      Boolean  @default(false)
+  body        String
+  attachments Json     @default("[]")
+  sentAt      DateTime @default(now()) @map("sent_at")
+  realSend    Boolean  @default(false) @map("real_send")
+
+  @@unique([companyId, id])
+  @@index([companyId, sentAt])
+  @@map("ops_internal_messages")
+}
+
+model OpsMessageReceipt {
+  id          String    @id
+  companyId   String    @map("company_id")
+  messageId   String    @map("message_id")
+  userId      String    @map("user_id")
+  receivedAt  DateTime  @default(now()) @map("received_at")
+  readAt      DateTime? @map("read_at")
+
+  @@unique([companyId, messageId, userId])
+  @@map("ops_message_receipts")
+}
+
+model OpsCustomFieldDef {
+  id        String  @id
+  companyId String  @map("company_id")
+  entity    String
+  key       String
+  label     String
+  required  Boolean @default(false)
+
+  @@unique([companyId, entity, key])
+  @@map("ops_custom_field_defs")
+}
+
+model OpsOfflineConflict {
+  id          String   @id
+  companyId   String   @map("company_id")
+  kind        String
+  clientEventId String @map("client_event_id")
+  actorId     String   @map("actor_id")
+  payload     Json
+  reason      String
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([companyId, createdAt])
+  @@map("ops_offline_conflicts")
+}

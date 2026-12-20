@@ -14,7 +14,7 @@ test('la file distingue local, attente, confirmation, refus et expiration', () =
   assert.equal(listQueue()[0].status, 'en_attente');
   markQueue('evt-1', 'confirme');
   markQueue('evt-2', 'refuse');
-  assert.deepEqual(QUEUE_STATES, ['enregistre_localement', 'en_attente', 'confirme', 'refuse', 'expire']);
+  assert.deepEqual(QUEUE_STATES, ['enregistre_localement', 'en_attente', 'confirme', 'refuse', 'conflit', 'expire']);
   assert.equal(dueItems().length, 0);
 });
 
