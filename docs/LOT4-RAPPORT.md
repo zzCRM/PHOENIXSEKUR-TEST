@@ -19,6 +19,7 @@ Légende utilisée ci-dessous : **implémenté**, **testé**, **préparé**, **n
 ## 2. Commit final
 
 - Commit de code : `d9e2aeebb5f43aab9996ba3c8702a68cfd675879`
+- Commit validé par la CI, avec le rapport : `b9a60bc5a8d1ed3daee26cf680c87a56064903bc`
 - Commit final de la branche : HEAD publié de `cursor/lot4-main-courante-rondes-0ef1`, y compris la consignation de cette CI.
 
 ## 3. Fichiers modifiés
@@ -165,10 +166,15 @@ Destination vérifiée : `postgresql://localhost:5432/phoenix_lot4`. Aucun `pris
 
 Le workflow `.github/workflows/ci-test.yml` est indépendant du déploiement OVH. Il n’utilise aucun secret de production.
 
-HEAD `d9e2aeebb5f43aab9996ba3c8702a68cfd675879`, exécutions réelles réussies le 20 décembre 2026 vers 15:44 (heure de Paris) :
+Commit de code `d9e2aeebb5f43aab9996ba3c8702a68cfd675879`, exécutions réelles réussies le 20 décembre 2026 vers 15:44 (heure de Paris) :
 
 - run push `50639066516`, job `156254883492` : migrations, backend 153/153, frontend 44/44, build frontend succès ;
 - run pull request `50639078849`, job `156254921628` : mêmes résultats.
+
+HEAD `b9a60bc5a8d1ed3daee26cf680c87a56064903bc`, exécutions réelles réussies le 20 décembre 2026 vers 15:51 (heure de Paris) :
+
+- run push `50639767769`, job `156257102501` : migrations, backend 153/153, frontend 44/44, build frontend succès ;
+- run pull request `50639775823`, job `156257125771` : mêmes résultats.
 
 La CI de test du lot 4 est validée sur ce HEAD. Cette validation n’autorise aucun déploiement.
 
