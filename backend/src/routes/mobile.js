@@ -5,12 +5,14 @@ import {
   mobileBootstrap,
   mobileLogin,
   mobileLogout,
+  mobileRefresh,
   recordPushReceipt,
   registerPush,
   revokeMobileAccess,
   revokePush,
 } from '../lib/mobileService.js';
 import { ClockingError } from '../lib/clockingService.js';
+import { recordDeviceHeartbeat } from '../lib/deviceHeartbeat.js';
 
 const router = Router();
 
@@ -31,6 +33,22 @@ router.post('/login', async (req, res) => {
 });
 
 router.use(requireAuth);
+
+router.post('/refresh', async (req, res) => {
+  try {
+    res.json(await mobileRefresh(req.user));
+  } catch (err) {
+    send(res, err);
+  }
+});
+
+router.post('/heartbeat', async (req, res) => {
+  try {
+    res.status(201).json(await recordDeviceHeartbeat(req.user, req.body || {}));
+  } catch (err) {
+    send(res, err);
+  }
+});
 
 router.post('/logout', async (req, res) => {
   try {

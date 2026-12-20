@@ -48,6 +48,26 @@ export default function App() {
     setBoot(data);
     setQueue(listQueue());
     await reconcileTracking(data);
+    if (data?.session?.expires_at && new Date(data.session.refresh_before || data.session.expires_at) <= new Date()) {
+      const renewed = await api(apiUrl, '/api/mobile/refresh', { method: 'POST', body: {} });
+      await setSecure('phoenix_mobile_token', renewed.access_token);
+    }
+    await api(apiUrl, '/api/mobile/heartbeat', {
+      method: 'POST',
+      body: {
+        device_id: data?.session ? undefined : undefined,
+        app_version: '0.6.0',
+        session_id: data?.service?.id || null,
+        gps_tracking: data?.tracking?.enabled ? 'actif' : 'arrete',
+        pending_events: listQueue().filter((row) => ['enregistre_localement', 'en_attente'].includes(row.status)).length,
+        sync_state: 'local',
+      },
+    }).catch(() => null);
+    if (!data?.service && data?.last_closed_service?.tracking_stopped && watcherId) {
+      await stopBackgroundGps(watcherId).catch(() => null);
+      setWatcherId(null);
+      setMessage('Service clos. Collecte GPS arrêtée après réconciliation serveur.');
+    }
   }
 
   async function reconcileTracking(data) {
@@ -188,7 +208,7 @@ export default function App() {
           <div className="card">
             <h2>File hors connexion</h2>
             {queue.length === 0 && <p>Aucun élément en file.</p>}
-            {queue.map((item) => <p key={item.id}>{item.kind} · {item.status}</p>)}
+            {queue.map((item) => <p key={item.id}>{item.kind} · {item.status}{item.status === 'expire' ? ' · non transmis' : ''}</p>)}
             <button className="btn secondary" onClick={flushQueue}>Synchroniser</button>
           </div>
         </>

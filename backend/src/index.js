@@ -13,6 +13,8 @@ import clockingRoutes from './routes/clocking.js';
 import logbookRoutes from './routes/logbook.js';
 import roundRoutes from './routes/rounds.js';
 import mobileRoutes from './routes/mobile.js';
+import supervisionRoutes from './routes/supervision.js';
+import { workerHealth } from './lib/workerEngine.js';
 import { authMiddleware } from './middleware/auth.js';
 import { startReportScheduler } from './lib/report-scheduler.js';
 import { getSmtpStatus } from './lib/email.js';
@@ -59,6 +61,15 @@ app.get('/health', (_req, res) => {
   res.json({ status: 'ok', service: 'phoenixsekur-api', version: '1.1.0' });
 });
 
+app.get('/health/worker', async (_req, res) => {
+  try {
+    const health = await workerHealth();
+    res.status(health.available ? 200 : 503).json(health);
+  } catch (err) {
+    res.status(503).json({ available: false, error: err.message });
+  }
+});
+
 app.get('/api/config/google-maps-key', (req, res) => {
   if (!req.user) return res.status(401).json({ error: 'Authentication required' });
   const key = process.env.GOOGLE_MAPS_BROWSER_KEY || '';
@@ -71,6 +82,7 @@ app.use('/api/clocking', clockingRoutes);
 app.use('/api/logbook', logbookRoutes);
 app.use('/api/rounds', roundRoutes);
 app.use('/api/mobile', mobileRoutes);
+app.use('/api/supervision', supervisionRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/public', publicRoutes);
 app.use('/api/entities', entityRoutes);

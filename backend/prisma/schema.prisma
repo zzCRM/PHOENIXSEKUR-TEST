@@ -563,6 +563,10 @@ model Vacation {
   startsAt           DateTime @map("starts_at")
   endsAt             DateTime @map("ends_at")
   requiredHeadcount  Int      @default(1) @map("required_headcount")
+  status             String   @default("planifiee")
+  timezone           String   @default("Europe/Paris")
+  cancelledAt        DateTime? @map("cancelled_at")
+  replacementOfId    String?  @map("replacement_of_id")
   post               SecurityPost @relation(fields: [companyId, postId], references: [companyId, id])
   assignments        VacationAssignment[]
 
@@ -1209,4 +1213,273 @@ model PushReceipt {
 
   @@index([companyId, userId, createdAt])
   @@map("push_receipts")
+}
+
+// ─── Lot 6 : supervision opérationnelle, worker, alertes, notifications ───
+
+model SupervisionPolicy {
+  id        String   @id
+  companyId String   @map("company_id")
+  scopeKey  String   @map("scope_key")
+  agencyId  String?  @map("agency_id")
+  siteId    String?  @map("site_id")
+  postId    String?  @map("post_id")
+  alertType String   @map("alert_type")
+  payload   Json     @default("{}")
+  active    Boolean  @default(true)
+  updatedBy String   @map("updated_by")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([companyId, scopeKey])
+  @@index([companyId, alertType])
+  @@map("supervision_policies")
+}
+
+model AlertRule {
+  id        String  @id
+  companyId String  @map("company_id")
+  policyId  String? @map("policy_id")
+  alertType String  @map("alert_type")
+  enabled   Boolean @default(true)
+  payload   Json    @default("{}")
+
+  @@unique([companyId, alertType, policyId])
+  @@index([companyId])
+  @@map("alert_rules")
+}
+
+model OperationalAlert {
+  id               String    @id
+  companyId        String    @map("company_id")
+  anomalyKey       String    @map("anomaly_key")
+  generation       Int       @default(1)
+  alertType        String    @map("alert_type")
+  severity         String    @default("attention")
+  status           String    @default("ouverte")
+  agencyId         String?   @map("agency_id")
+  clientId         String?   @map("client_id")
+  siteId           String?   @map("site_id")
+  postId           String?   @map("post_id")
+  agentId          String?   @map("agent_id")
+  vacationId       String?   @map("vacation_id")
+  sessionId        String?   @map("session_id")
+  runId            String?   @map("run_id")
+  title            String
+  details          Json      @default("{}")
+  clientVisible    Boolean   @default(false) @map("client_visible")
+  openedAt         DateTime  @default(now()) @map("opened_at")
+  notifiedAt       DateTime? @map("notified_at")
+  acknowledgedAt   DateTime? @map("acknowledged_at")
+  resolvedAt       DateTime? @map("resolved_at")
+  closedAt         DateTime? @map("closed_at")
+  cancelledAt      DateTime? @map("cancelled_at")
+  cancelReason     String?   @map("cancel_reason")
+  lastDetectedAt   DateTime  @default(now()) @map("last_detected_at")
+
+  @@unique([companyId, anomalyKey, generation])
+  @@index([companyId, status, severity])
+  @@index([companyId, siteId, openedAt])
+  @@map("operational_alerts")
+}
+
+model AlertEvent {
+  id         String   @id
+  companyId  String   @map("company_id")
+  alertId    String   @map("alert_id")
+  actorId    String?  @map("actor_id")
+  kind       String
+  fromStatus String?  @map("from_status")
+  toStatus   String?  @map("to_status")
+  comment    String?
+  measures   String?
+  payload    Json     @default("{}")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([companyId, alertId, createdAt])
+  @@map("alert_events")
+}
+
+model AlertAssignment {
+  id         String    @id
+  companyId  String    @map("company_id")
+  alertId    String    @map("alert_id")
+  assigneeId String    @map("assignee_id")
+  assignedBy String    @map("assigned_by")
+  assignedAt DateTime  @default(now()) @map("assigned_at")
+  releasedAt DateTime? @map("released_at")
+
+  @@index([companyId, alertId])
+  @@map("alert_assignments")
+}
+
+model AlertAcknowledgement {
+  id             String   @id
+  companyId      String   @map("company_id")
+  alertId        String   @map("alert_id")
+  actorId        String   @map("actor_id")
+  acknowledgedAt DateTime @default(now()) @map("acknowledged_at")
+  comment        String?
+
+  @@index([companyId, alertId])
+  @@map("alert_acknowledgements")
+}
+
+model AlertEscalation {
+  id          String   @id
+  companyId   String   @map("company_id")
+  alertId     String   @map("alert_id")
+  fromLevel   Int      @map("from_level")
+  toLevel     Int      @map("to_level")
+  reason      String
+  recipientId String?  @map("recipient_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([companyId, alertId])
+  @@map("alert_escalations")
+}
+
+model NotificationDelivery {
+  id              String    @id
+  companyId       String    @map("company_id")
+  alertId         String?   @map("alert_id")
+  idempotencyKey  String    @map("idempotency_key")
+  channel         String
+  recipient       String
+  status          String    @default("en_attente")
+  attempts        Int       @default(0)
+  nextAttemptAt   DateTime  @default(now()) @map("next_attempt_at")
+  lastError       String?   @map("last_error")
+  providerRef     String?   @map("provider_ref")
+  payload         Json      @default("{}")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  acceptedAt      DateTime? @map("accepted_at")
+  deliveredAt     DateTime? @map("delivered_at")
+  consultedAt     DateTime? @map("consulted_at")
+
+  @@unique([companyId, idempotencyKey])
+  @@index([companyId, status, nextAttemptAt])
+  @@map("notification_deliveries")
+}
+
+model OnCallSchedule {
+  id           String    @id
+  companyId    String    @map("company_id")
+  agencyId     String?   @map("agency_id")
+  siteId       String?   @map("site_id")
+  role         String
+  userId       String    @map("user_id")
+  backupUserId String?   @map("backup_user_id")
+  startsAt     DateTime  @map("starts_at")
+  endsAt       DateTime  @map("ends_at")
+  available    Boolean   @default(true)
+  replacedById String?   @map("replaced_by_id")
+
+  @@index([companyId, siteId, startsAt])
+  @@map("on_call_schedules")
+}
+
+model WorkerJob {
+  id             String    @id
+  companyId      String?   @map("company_id")
+  kind           String
+  idempotencyKey String    @map("idempotency_key")
+  status         String    @default("pending")
+  payload        Json      @default("{}")
+  attempts       Int       @default(0)
+  maxAttempts    Int       @default(8) @map("max_attempts")
+  nextRunAt      DateTime  @default(now()) @map("next_run_at")
+  lockedBy       String?   @map("locked_by")
+  lockedUntil    DateTime? @map("locked_until")
+  lastError      String?   @map("last_error")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  @@unique([kind, idempotencyKey])
+  @@index([status, nextRunAt])
+  @@map("worker_jobs")
+}
+
+model WorkerExecution {
+  id         String    @id
+  jobId      String    @map("job_id")
+  workerId   String    @map("worker_id")
+  status     String
+  startedAt  DateTime  @default(now()) @map("started_at")
+  finishedAt DateTime? @map("finished_at")
+  error      String?
+  result     Json      @default("{}")
+
+  @@index([jobId, startedAt])
+  @@map("worker_executions")
+}
+
+model WorkerHeartbeat {
+  id            String    @id
+  workerId      String    @unique @map("worker_id")
+  lastSeenAt    DateTime  @default(now()) @map("last_seen_at")
+  lastSuccessAt DateTime? @map("last_success_at")
+  lastFailureAt DateTime? @map("last_failure_at")
+  lastError     String?   @map("last_error")
+  status        String    @default("ok")
+
+  @@map("worker_heartbeats")
+}
+
+model DeviceHeartbeat {
+  id                 String   @id
+  companyId          String   @map("company_id")
+  deviceId           String   @map("device_id")
+  userId             String   @map("user_id")
+  sessionId          String?  @map("session_id")
+  appVersion         String?  @map("app_version")
+  permissions        Json     @default("{}")
+  gpsTracking        String?  @map("gps_tracking")
+  batteryLevel       Float?   @map("battery_level")
+  syncState          String?  @map("sync_state")
+  pendingEvents      Int      @default(0) @map("pending_events")
+  lastCommunicationAt DateTime @default(now()) @map("last_communication_at")
+  cause              String   @default("etat_inconnu")
+
+  @@unique([companyId, deviceId])
+  @@index([companyId, lastCommunicationAt])
+  @@map("device_heartbeats")
+}
+
+model OperationalSnapshot {
+  id         String   @id
+  companyId  String   @map("company_id")
+  capturedAt DateTime @default(now()) @map("captured_at")
+  payload    Json     @default("{}")
+
+  @@index([companyId, capturedAt])
+  @@map("operational_snapshots")
+}
+
+model RandomRoundPlan {
+  id           String    @id
+  companyId    String    @map("company_id")
+  templateId   String    @map("template_id")
+  siteId       String    @map("site_id")
+  windowStart  DateTime  @map("window_start")
+  windowEnd    DateTime  @map("window_end")
+  frequency    Int       @default(1)
+  generatedAt  DateTime? @map("generated_at")
+  status       String    @default("planifie")
+  payload      Json      @default("{}")
+
+  @@index([companyId, siteId, windowStart])
+  @@map("random_round_plans")
+}
+
+model SupervisionReportSchedule {
+  id         String    @id
+  companyId  String    @map("company_id")
+  kind       String
+  frequency  String    @default("daily")
+  recipients Json      @default("[]")
+  enabled    Boolean   @default(true)
+  lastRunAt  DateTime? @map("last_run_at")
+
+  @@unique([companyId, kind])
+  @@map("supervision_report_schedules")
 }

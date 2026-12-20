@@ -46,7 +46,8 @@ const baseNavGroups = [
     items: [
       { icon: Calendar, label: 'Planning', path: '/planning' },
       { icon: ClipboardCheck, label: 'Services', path: '/missions' },
-      { icon: Navigation, label: 'Supervision', path: '/carte', live: true },
+      { icon: Navigation, label: 'Supervision', path: '/supervision', live: true },
+      { icon: Navigation, label: 'Carte', path: '/carte' },
       { icon: BookOpen, label: 'Main courante', shortLabel: 'Courante', path: '/main-courante' },
       { icon: Route, label: 'Rondes', path: '/rondes' },
       { icon: ScanLine, label: 'Points de contrôle', shortLabel: 'Contrôles', path: '/points-controle' },

@@ -45,6 +45,7 @@ import Login from '@/pages/Login';
 import AcceptInvitation from '@/pages/AcceptInvitation';
 import SuperAdmin from '@/pages/SuperAdmin';
 import PostesSecurite from '@/pages/PostesSecurite';
+import CentreSupervision from '@/pages/CentreSupervision';
 
 const AuthenticatedApp = () => {
   const { isLoadingAuth, isLoadingPublicSettings, authError, navigateToLogin } = useAuth();
@@ -88,6 +89,7 @@ const AuthenticatedApp = () => {
         <Route path="/demandes" element={<Demandes />} />
         <Route path="/documents" element={<Documents />} />
         <Route path="/carte" element={<CarteTempsReel />} />
+        <Route path="/supervision" element={<CentreSupervision />} />
         <Route path="/inviter" element={<InviterUtilisateurs />} />
         <Route path="/conges" element={<Conges />} />
         <Route path="/parametres-societe" element={<ParametresSociete />} />
