@@ -10,6 +10,8 @@ const ALLOWED_DBS = new Set([
   'phoenix_lot3_from_lot2',
   'phoenix_lot4',
   'phoenix_lot4_from_lot3',
+  'phoenix_lot5',
+  'phoenix_lot5_from_lot4',
   'phoenix_ci',
   'phoenix_test',
 ]);
