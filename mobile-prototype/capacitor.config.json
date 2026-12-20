@@ -1,0 +1,11 @@
+{
+  "appId": "com.phoenixsekur.prototype",
+  "appName": "Phoenix Sekur Prototype",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "useLegacyBridge": true
+  }
+}
