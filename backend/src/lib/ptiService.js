@@ -103,6 +103,10 @@ async function listCompanyAlerts(db, companyId) {
 }
 
 export async function submitPtiAlert(db, user, body, now = new Date().toISOString()) {
+  if (db?.ptiAlert) {
+    const { receiveDistress } = await import('./ptiEngine.js');
+    return receiveDistress(user, body, { now: now instanceof Date ? now : new Date(now) });
+  }
   if (!canTriggerPti(user)) fail(403, 'Accès refusé');
   const role = user.role;
   const isAgent = role === 'agent' || role === 'user' || role === 'collaborateur';
@@ -146,6 +150,10 @@ export async function submitPtiAlert(db, user, body, now = new Date().toISOStrin
 }
 
 export async function listPtiAlerts(db, user, { tests = false } = {}) {
+  if (db?.ptiAlert) {
+    const { listRelationalAlerts } = await import('./ptiEngine.js');
+    return listRelationalAlerts(user, { tests });
+  }
   if (!canHandlePti(user)) {
     if (!canTriggerPti(user)) fail(403, 'Accès refusé');
     const ownIds = await agentIdsFor(db, user);
@@ -167,6 +175,10 @@ async function loadOwnedAlert(db, user, id) {
 }
 
 export async function actOnPtiAlert(db, user, id, body = {}, now = new Date().toISOString()) {
+  if (db?.ptiAlert) {
+    const { actOnRelationalAlert } = await import('./ptiEngine.js');
+    return actOnRelationalAlert(user, id, body, now instanceof Date ? now : new Date(now));
+  }
   if (!canHandlePti(user)) fail(403, 'Seul l’encadrement traite une alerte');
   const { record } = await loadOwnedAlert(db, user, id);
   const next = applyPtiAction(record, body.action, {
@@ -190,6 +202,10 @@ export async function actOnPtiAlert(db, user, id, body = {}, now = new Date().to
 }
 
 export async function applyPtiDue(db, user, now = new Date().toISOString()) {
+  if (db?.ptiAlert) {
+    const { applyRelationalDue } = await import('./ptiEngine.js');
+    return applyRelationalDue(user, now instanceof Date ? now : new Date(now));
+  }
   if (!canHandlePti(user)) fail(403, 'Accès refusé');
   const alerts = await listPtiAlerts(db, user, { tests: false });
   const updated = [];

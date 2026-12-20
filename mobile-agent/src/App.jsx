@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api } from './api.js';
 import { enqueue, listQueue, markQueue, dueItems, backoff } from './offlineQueue.js';
+import { enqueueCritical, listCriticalQueue, markCritical, pendingCritical } from './ptiCriticalQueue.js';
 import { getSecure, removeSecure, setSecure } from './secureStore.js';
 import {
   checkRevokedPermissions,
@@ -21,6 +22,7 @@ const TABS = [
   ['service', 'Service'],
   ['rounds', 'Rondes'],
   ['logbook', 'Journal'],
+  ['pti', 'SOS'],
   ['more', 'Plus'],
 ];
 
@@ -41,6 +43,8 @@ export default function App() {
   const [proofs, setProofs] = useState({});
   const [queue, setQueue] = useState([]);
   const [watcherId, setWatcherId] = useState(null);
+  const [protection, setProtection] = useState(null);
+  const [sosState, setSosState] = useState('inactif');
   const info = useMemo(() => platformInfo(), []);
 
   async function refresh() {
@@ -337,6 +341,65 @@ export default function App() {
 
       {tab === 'logbook' && (
         <Logbook apiUrl={apiUrl} events={boot?.events || []} categories={boot?.categories || []} siteId={boot?.service?.site_id || boot?.agent?.site_ids?.[0]} onDone={refresh} />
+      )}
+
+      {tab === 'pti' && (
+        <div className="card">
+          <h1>Protection PTI</h1>
+          <p>MODE TEST. Ce n’est pas un dispositif validé. Une file locale ne protège pas sans réseau.</p>
+          <p>État : {protection?.status || 'inconnu'}</p>
+          {protection?.protection_active_displayed ? <p>Protection active selon le serveur.</p> : <p>Protection non confirmée. Aucun état rassurant.</p>}
+          <p>SOS : {sosState}</p>
+          <button className="btn" onClick={async () => {
+            setError('');
+            try {
+              const started = await api(apiUrl, '/api/mobile/pti/protection/start', { method: 'POST', body: { test_mode: true, communication_state: 'en_ligne' } });
+              setProtection(started);
+            } catch (err) {
+              setError(err.message);
+            }
+          }}>Demander la protection</button>
+          <button className="btn danger" onClick={async () => {
+            setError('');
+            const clientEventId = crypto.randomUUID();
+            const payload = {
+              type: 'sos',
+              client_event_id: clientEventId,
+              captured_at: new Date().toISOString(),
+              connection_state: navigator.onLine ? 'en_ligne' : 'hors_ligne',
+            };
+            enqueueCritical({ id: clientEventId, payload, captured_at: payload.captured_at });
+            setSosState('enregistré localement — pas encore reçu');
+            try {
+              if (navigator.vibrate) navigator.vibrate(200);
+              const receipt = await api(apiUrl, '/api/mobile/pti/sos', { method: 'POST', body: payload });
+              if (receipt?.server_receipt || receipt?.transmission_status === 'received') {
+                markCritical(clientEventId, 'recue_serveur', { received_by_server: true, server_id: receipt.id });
+                setSosState('alerte reçue par le serveur');
+              } else {
+                setSosState('transmission non confirmée');
+              }
+            } catch (err) {
+              markCritical(clientEventId, 'en_attente', { last_error: err.message });
+              setSosState('impossible de transmettre — file critique conservée');
+              setError(err.message);
+            }
+          }}>SOS</button>
+          <p>File critique : {pendingCritical().length} en attente. {listCriticalQueue().length} au total.</p>
+          <button className="btn secondary" onClick={async () => {
+            for (const item of pendingCritical()) {
+              try {
+                const receipt = await api(apiUrl, '/api/mobile/pti/sos', { method: 'POST', body: item.payload });
+                if (receipt?.server_receipt || receipt?.transmission_status === 'received') {
+                  markCritical(item.id, 'recue_serveur', { received_by_server: true });
+                }
+              } catch {
+                markCritical(item.id, 'en_attente');
+              }
+            }
+            setSosState(pendingCritical().length ? 'toujours non confirmé' : 'file critique synchronisée');
+          }}>Réessayer la file critique</button>
+        </div>
       )}
 
       {tab === 'more' && (

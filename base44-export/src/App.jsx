@@ -46,6 +46,7 @@ import AcceptInvitation from '@/pages/AcceptInvitation';
 import SuperAdmin from '@/pages/SuperAdmin';
 import PostesSecurite from '@/pages/PostesSecurite';
 import CentreSupervision from '@/pages/CentreSupervision';
+import CentrePti from '@/pages/CentrePti';
 
 const AuthenticatedApp = () => {
   const { isLoadingAuth, isLoadingPublicSettings, authError, navigateToLogin } = useAuth();
@@ -86,6 +87,7 @@ const AuthenticatedApp = () => {
         <Route path="/espace-client" element={<EspaceClient />} />
         <Route path="/alertes" element={<Alertes />} />
         <Route path="/pti" element={<PtiParametres />} />
+        <Route path="/pti-supervision" element={<CentrePti />} />
         <Route path="/demandes" element={<Demandes />} />
         <Route path="/documents" element={<Documents />} />
         <Route path="/carte" element={<CarteTempsReel />} />

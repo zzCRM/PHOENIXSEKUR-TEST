@@ -200,9 +200,25 @@ export async function detectCompany(companyId, { now = new Date() } = {}) {
     }
 
     const coveragePolicy = pickPolicy(policies, { siteId: vacation.siteId, postId: vacation.postId, alertType: 'couverture' });
+    const postPolicy = postPolicies.find((row) => row.postId === vacation.postId)?.payload || {};
+    const sitePolicy = sitePolicies.find((row) => row.siteId === vacation.siteId)?.payload || {};
+    const requiredQualifications = [...new Set([
+      ...(sitePolicy.prise_de_service?.qualifications || sitePolicy.qualifications || []),
+      ...(postPolicy.prise_de_service?.qualifications || postPolicy.qualifications || []),
+    ].map(String))];
     const covering = confirmed.filter((session) => {
       if (session.postId && session.postId !== vacation.postId) return false;
       if (session.status === 'paused' && coveragePolicy.pauseCoverageCounts !== true) return false;
+      if (assigned.length && !assigned.some((row) => row.agentId === session.agentId)) return false;
+      if (requiredQualifications.length) {
+        const qualified = requiredQualifications.every((qualificationId) => {
+          const held = agentQualifs.find((row) => row.agentId === session.agentId && row.qualificationId === qualificationId);
+          if (!held) return false;
+          if (held.expiresAt && held.expiresAt < now) return false;
+          return true;
+        });
+        if (!qualified) return false;
+      }
       return true;
     });
     const expected = vacation.requiredHeadcount || assigned.length || 1;

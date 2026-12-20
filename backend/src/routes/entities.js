@@ -218,6 +218,9 @@ router.post('/:entityName', async (req, res) => {
     if (entityName === 'RondeExecution') {
       return res.status(403).json({ error: 'Une ronde passe uniquement par le moteur de rondes.' });
     }
+    if (entityName === 'Alerte' && (req.body?.pti === true || req.body?.type === 'sos')) {
+      return res.status(403).json({ error: 'Une alerte PTI passe uniquement par le moteur PTI.' });
+    }
     if (entityName === 'MainCourante') {
       try {
         if (req.body?.correction_of) {
@@ -341,6 +344,12 @@ router.put('/:entityName/:id', async (req, res) => {
     if (entityName === 'RondeExecution') {
       return res.status(403).json({ error: 'Une ronde ne se modifie pas par l’API générique. Utilisez le moteur de rondes.' });
     }
+    if (entityName === 'Alerte') {
+      const current = await getEntityDelegate('Alerte').findUnique({ where: { id } });
+      if (current?.data?.pti === true || req.body?.pti === true) {
+        return res.status(403).json({ error: 'Une alerte PTI ne se modifie pas par l’API générique. Utilisez le moteur PTI.' });
+      }
+    }
     const delegate = getEntityDelegate(entityName);
     const parsed = splitIncomingRecord({ ...req.body, id });
 
@@ -408,6 +417,12 @@ router.delete('/:entityName/:id', async (req, res) => {
     }
     if (entityName === 'RondeExecution') {
       return res.status(403).json({ error: 'Une ronde ne se supprime pas. Utilisez le moteur de rondes.' });
+    }
+    if (entityName === 'Alerte') {
+      const current = await getEntityDelegate('Alerte').findUnique({ where: { id } });
+      if (current?.data?.pti === true) {
+        return res.status(403).json({ error: 'Une alerte PTI ne se supprime pas. Utilisez le moteur PTI.' });
+      }
     }
     const delegate = getEntityDelegate(entityName);
     const existing = await delegate.findUnique({ where: { id } });
