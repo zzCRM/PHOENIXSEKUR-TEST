@@ -18,11 +18,61 @@ Légende utilisée ci-dessous : **implémenté**, **testé**, **préparé**, **n
 
 ## 2. Commit final
 
-Le commit de code et le HEAD publié seront consignés après la CI GitHub du lot 4.
+- Commit de code : `d9e2aeebb5f43aab9996ba3c8702a68cfd675879`
+- Commit final de la branche : HEAD publié de `cursor/lot4-main-courante-rondes-0ef1`, y compris la consignation de cette CI.
 
 ## 3. Fichiers modifiés
 
-Voir le diff de la branche. Principaux ajouts : migrations `5_lot4_journal_rondes` et `6_lot4_contraintes`, services `logbookService`, `incidentService`, `instructionService`, `roundService`, routes `/api/logbook` et `/api/rounds`, écrans main courante, rondes, postes, consignes, espace agent et portail client.
+Modifiés :
+
+- `.github/workflows/ci-test.yml`
+- `backend/prisma/schema.prisma`
+- `backend/src/index.js`
+- `backend/src/lib/clockingPolicy.js`
+- `backend/src/lib/clockingProofs.js`
+- `backend/src/lib/clockingService.js`
+- `backend/src/lib/geo.js`
+- `backend/src/lib/gpsTracking.js`
+- `backend/src/lib/integrity.js`
+- `backend/src/lib/localDbGuard.js`
+- `backend/src/lot1.http.test.js`
+- `backend/src/lot2.clocking.test.js`
+- `backend/src/lot3.proofs.test.js`
+- `backend/src/routes/clocking.js`
+- `backend/src/routes/entities.integrity.test.js`
+- `backend/src/routes/entities.js`
+- `base44-export/src/App.jsx`
+- `base44-export/src/api/clockingClient.js`
+- `base44-export/src/components/agent/RondeNFC.jsx`
+- `base44-export/src/components/layout/Sidebar.jsx`
+- `base44-export/src/components/main-courante/MainCouranteFormDialog.jsx`
+- `base44-export/src/components/main-courante/MainCouranteTable.jsx`
+- `base44-export/src/pages/CahierConsignesPage.jsx`
+- `base44-export/src/pages/EspaceAgent.jsx`
+- `base44-export/src/pages/EspaceClient.jsx`
+- `base44-export/src/pages/MainCourantePage.jsx`
+- `base44-export/src/pages/Rondes.jsx`
+
+Créés :
+
+- `backend/prisma/migrations/5_lot4_journal_rondes/migration.sql`
+- `backend/prisma/migrations/6_lot4_contraintes/migration.sql`
+- `backend/src/lib/incidentService.js`
+- `backend/src/lib/instructionService.js`
+- `backend/src/lib/logbookService.js`
+- `backend/src/lib/lot4TestCleanup.js`
+- `backend/src/lib/roundService.js`
+- `backend/src/lib/xlsxExport.js`
+- `backend/src/lot4.journal.test.js`
+- `backend/src/routes/logbook.js`
+- `backend/src/routes/rounds.js`
+- `base44-export/src/api/logbookClient.js`
+- `base44-export/src/api/roundsClient.js`
+- `base44-export/src/lib/journalOfflineQueue.js`
+- `base44-export/src/lib/journalOfflineQueue.test.js`
+- `base44-export/src/pages/PostesSecurite.jsx`
+- `docs/LOT4-JOURNAL-RONDES.md`
+- `docs/LOT4-RAPPORT.md`
 
 ## 4. Corrections préalables
 
@@ -85,7 +135,7 @@ Implémenté et testé :
 
 ## 16. Exports
 
-**Implémenté.** PDF et XLSX de main courante, XLSX des rondes, rapport individuel de ronde, rapport d’incident. Exports soumis aux mêmes droits et à la même isolation.
+**Implémenté.** PDF et XLSX de main courante, XLSX des rondes, rapport individuel de ronde, rapport d’incident. Les vues quotidienne, par site et par agent s’appuient sur les filtres et exports autorisés. Exports soumis aux mêmes droits et à la même isolation.
 
 ## 17. Gestion hors connexion
 
@@ -113,7 +163,14 @@ Destination vérifiée : `postgresql://localhost:5432/phoenix_lot4`. Aucun `pris
 
 ## 22. Résultats CI
 
-En attente de la CI GitHub du HEAD publié.
+Le workflow `.github/workflows/ci-test.yml` est indépendant du déploiement OVH. Il n’utilise aucun secret de production.
+
+HEAD `d9e2aeebb5f43aab9996ba3c8702a68cfd675879`, exécutions réelles réussies le 20 décembre 2026 vers 15:44 (heure de Paris) :
+
+- run push `50639066516`, job `156254883492` : migrations, backend 153/153, frontend 44/44, build frontend succès ;
+- run pull request `50639078849`, job `156254921628` : mêmes résultats.
+
+La CI de test du lot 4 est validée sur ce HEAD. Cette validation n’autorise aucun déploiement.
 
 ## 23. Risques résiduels
 
@@ -122,8 +179,13 @@ En attente de la CI GitHub du HEAD publié.
 - AIPD non réalisée ;
 - durées de conservation à déterminer ;
 - worker lot 6 non développé ;
+- rapports quotidien, par site et par agent encore portés par les filtres et exports, sans moteur d’envoi automatique ;
 - prototype mobile traité sur une branche séparée.
 
 ## 24. Décision GO ou NO GO local
 
-Décision locale après CI. Aucun GO local n’autorise un déploiement.
+**GO local** pour le lot 4 : la main courante append-only, les incidents, les consignes serveur, le moteur de rondes, les tests PostgreSQL, l’adaptation des écrans et la CI GitHub de test du commit de code ont été réalisés et vérifiés en environnement local isolé.
+
+**NO GO déploiement.** Aucun GO local n’autorise un déploiement, une fusion, une migration de production, ni le démarrage des lots 5 ou 6.
+
+Le développement du lot 4 s’arrête ici. Le prototype mobile reste sur sa branche distincte.
