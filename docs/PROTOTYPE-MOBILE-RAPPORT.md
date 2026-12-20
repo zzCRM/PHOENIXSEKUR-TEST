@@ -15,7 +15,15 @@ Légende : **testé**, **simulé**, **NON TESTÉ**, **préparé**.
 
 ## 2. Commit final
 
-Le commit final sera le HEAD publié de cette branche après la CI GitHub.
+- Commit de code : `75a61e9167f0bee4c7dbd48e12cb1686629970e9`
+- Commit final de la branche : HEAD publié de `cursor/prototype-mobile-capacitor-0ef1`, y compris la consignation de cette CI.
+
+CI GitHub du commit de code, exécutions réelles réussies le 20 décembre 2026 vers 15:50 (heure de Paris) :
+
+- run push `50639716228`, job `156256946374` : backend 146/146, frontend 43/43, prototype 2/2, builds succès ;
+- run pull request `50639725175`, job `156256972845` : mêmes résultats.
+
+Cette validation n’autorise aucune publication ni aucun déploiement.
 
 ## 3. Architecture Capacitor
 
