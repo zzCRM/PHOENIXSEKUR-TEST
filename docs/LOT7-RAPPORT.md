@@ -18,7 +18,8 @@ Un GO local ou une CI verte ne constitue jamais une validation du dispositif de 
 
 - Commit de code initial : `0053086c7b170e1d7c5b28e6f141cf00fbf1480f`
 - Commit de mesure d’escalade et de nettoyage de charge : `9a6357457942c65638b8d6ef54eca7a960edabd0`
-- HEAD documentaire : consigné après publication de ce rapport
+- HEAD documentaire dont la CI est consignée ci-dessous : `c9ce3e8c1e15311732258bc34049c527dc4a1552`
+- Commit final de la branche : HEAD publié de `cursor/lot7-pti-dati-0ef1`, y compris la consignation de cette CI
 - PR 22 non fusionnée, base `cursor/lot6-supervision-operationnelle-0ef1`
 
 ## 3. Fichiers modifiés
@@ -155,6 +156,8 @@ Le traitement d’escalade est mesuré après un délai de politique simulé de 
 
 Mesures CI du commit `0053086` (sans temps d’escalade) : 100 agents 66 / 33 / 48 / 74 ms ; 1 000 : 64 / 16 / 53 / 71 ; 5 000 : 145 / 11 / 135 / 155 ; 10 000 : 294 / 29 / 285 / 301.
 
+Mesures CI du HEAD `c9ce3e8`, run pull request : 100 agents 56 / 14 / 30 / 49 / 8 ms ; 1 000 : 49 / 11 / 42 / 56 / 9 ; 5 000 : 99 / 34 / 93 / 105 / 8 ; 10 000 : 195 / 10 / 181 / 199 / 9.
+
 ## 31. Résultats de charge
 
 **Testé** localement : alerte PTI pendant 100 / 1 000 / 5 000 / 10 000 agents suivis, génération de rapports, redémarrage de file, panne simulée du canal de notification PTI, escalade sous charge.
@@ -179,7 +182,12 @@ Commit de code `0053086c7b170e1d7c5b28e6f141cf00fbf1480f`, exécutions réelles 
 - run pull request `50669506281`, job `156350094944` : migrations 0 à 9, backend 192/192, frontend 44/44, mobile-agent 6/6, builds frontend et mobile succès ;
 - run push `50669498979`, job `156350070881` : mêmes résultats.
 
-La CI du HEAD `9a63574` et du HEAD documentaire sera consignée après exécution GitHub.
+HEAD `c9ce3e8c1e15311732258bc34049c527dc4a1552`, exécutions réelles réussies le 20 décembre 2026 vers 20:36–20:38 (heure de Paris) :
+
+- run pull request `50670542633`, job `156353355074` : migrations 0 à 9, backend 192/192, frontend 44/44, mobile-agent 6/6, builds frontend et mobile succès ;
+- run push `50670537849`, job `156353339581` : mêmes résultats.
+
+La CI de test du lot 7 est validée sur ce HEAD. Cette validation n’autorise aucun déploiement et ne valide pas un dispositif de protection des personnes.
 
 ## 34. Essais physiques réalisés
 
