@@ -169,7 +169,12 @@ Commit de code `2da2d5e33c6ad1499a21034d57e4aa5b30110113`, exécutions réelles 
 - run push `50652466821`, job `156296890425` : migrations 0 à 7, backend 161/161, frontend 44/44, mobile-agent 5/5, builds frontend et mobile succès ;
 - run pull request `50652480062`, job `156296931283` : mêmes résultats.
 
-La CI de test du commit de code est validée. Cette validation n’autorise aucun déploiement.
+HEAD `02a3319bcf0708013d3ae52e418158e3c8cf4914`, exécutions réelles réussies le 20 décembre 2026 vers 17:51 (heure de Paris) :
+
+- run push `50652749298`, job `156297775335` : migrations 0 à 7, backend 161/161, frontend 44/44, mobile-agent 5/5, builds frontend et mobile succès ;
+- run pull request `50652754019`, job `156297788991` : mêmes résultats.
+
+La CI de test du lot 5 est validée sur ce HEAD. Cette validation n’autorise aucun déploiement.
 
 ## 26. Essais physiques réellement réalisés
 
