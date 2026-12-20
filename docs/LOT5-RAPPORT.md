@@ -17,7 +17,8 @@ Légende : **implémenté**, **testé**, **préparé**, **simulé**, **NON TEST�
 
 ## 2. Commit final
 
-Le commit final est le HEAD publié de `cursor/lot5-mobile-agent-0ef1` après consignation de la CI.
+- Commit de code : `2da2d5e33c6ad1499a21034d57e4aa5b30110113`
+- Commit final de la branche : HEAD publié de `cursor/lot5-mobile-agent-0ef1`, y compris la consignation de cette CI.
 
 ## 3. Composants repris du prototype
 
@@ -40,7 +41,26 @@ Nouvel identifiant : `com.phoenixsekur.agent`.
 
 ## 4. Fichiers modifiés
 
-Voir le diff de la branche. Principaux ajouts : `mobile-agent/`, `/api/mobile`, migration `7_lot5_mobile`, sessions mobiles, tests lot 5.
+Modifiés :
+
+- `.github/workflows/ci-test.yml`
+- `backend/prisma/schema.prisma`
+- `backend/src/index.js`
+- `backend/src/lib/gpsTracking.js`
+- `backend/src/lib/localDbGuard.js`
+- `backend/src/middleware/auth.js`
+- `backend/src/routes/auth.js`
+
+Créés :
+
+- `backend/prisma/migrations/7_lot5_mobile/migration.sql`
+- `backend/src/lib/mobileService.js`
+- `backend/src/lot5.mobile.test.js`
+- `backend/src/routes/mobile.js`
+- `docs/LOT5-ESSAIS.md`
+- `docs/LOT5-MOBILE.md`
+- `docs/LOT5-RAPPORT.md`
+- `mobile-agent/` : application agent, projets Android et iOS, tests et README
 
 ## 5. Architecture mobile
 
@@ -142,7 +162,14 @@ Les résultats matériels sont séparés : tous **NON TESTÉ**.
 
 ## 25. Résultats CI
 
-La CI GitHub du HEAD final sera consignée après exécution réelle.
+Le workflow `.github/workflows/ci-test.yml` est indépendant du déploiement OVH. Il n’utilise aucun secret de production.
+
+Commit de code `2da2d5e33c6ad1499a21034d57e4aa5b30110113`, exécutions réelles réussies le 20 décembre 2026 vers 17:49 (heure de Paris) :
+
+- run push `50652466821`, job `156296890425` : migrations 0 à 7, backend 161/161, frontend 44/44, mobile-agent 5/5, builds frontend et mobile succès ;
+- run pull request `50652480062`, job `156296931283` : mêmes résultats.
+
+La CI de test du commit de code est validée. Cette validation n’autorise aucun déploiement.
 
 ## 26. Essais physiques réellement réalisés
 
