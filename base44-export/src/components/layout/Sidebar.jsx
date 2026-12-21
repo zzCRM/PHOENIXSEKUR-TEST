@@ -45,6 +45,7 @@ const baseNavGroups = [
     label: 'Exploitation',
     items: [
       { icon: Calendar, label: 'Planning', path: '/planning' },
+      { icon: CalendarDays, label: 'Planning et RH', shortLabel: 'RH', path: '/planning-rh' },
       { icon: ClipboardCheck, label: 'Services', path: '/missions' },
       { icon: Navigation, label: 'Supervision', path: '/supervision', live: true },
       { icon: Navigation, label: 'Carte', path: '/carte' },

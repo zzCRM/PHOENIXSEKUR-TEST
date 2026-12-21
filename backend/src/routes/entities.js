@@ -227,6 +227,9 @@ router.post('/:entityName', async (req, res) => {
     if (entityName === 'BonIntervention' && req.body?.field_ops === true) {
       return res.status(403).json({ error: 'Une intervention terrain passe uniquement par le moteur d’exploitation.' });
     }
+    if (['Contrat', 'Conge', 'FicheDePaie', 'PostePlanning'].includes(entityName) && req.body?.hr_engine === true) {
+      return res.status(403).json({ error: 'Le planning et la RH passent uniquement par le moteur planning RH.' });
+    }
     if (entityName === 'MainCourante') {
       try {
         if (req.body?.correction_of) {

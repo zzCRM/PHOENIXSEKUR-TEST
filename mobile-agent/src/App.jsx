@@ -414,6 +414,7 @@ export default function App() {
               <option value="profile">Mon profil</option>
               <option value="pti">Préparation PTI</option>
               <option value="ops">Exploitation</option>
+              <option value="hr">Planning et heures</option>
             </select>
           </div>
           {more === 'planning' && (
@@ -474,6 +475,24 @@ export default function App() {
               <p>{boot?.user?.email}</p>
               <p>Société {boot?.user?.company_id}</p>
               <button className="btn danger" onClick={logout}>Déconnexion</button>
+            </div>
+          )}
+          {more === 'hr' && (
+            <div className="card">
+              <h2>Planning et heures</h2>
+              <p>Consultation du planning publié, confirmation de vacation, congé et heures. Les informations RH des autres agents restent masquées. SOS inchangé.</p>
+              <button className="btn" onClick={async () => {
+                try {
+                  const data = await api(apiUrl, '/api/mobile/hr');
+                  setMessage(`Vacations ${data.vacations?.length || 0} · heures ${data.timesheets?.length || 0} · qualifications ${data.trainings?.length || 0}`);
+                } catch (err) { setError(err.message); }
+              }}>Consulter mon planning RH</button>
+              <button className="btn secondary" onClick={async () => {
+                try {
+                  await api(apiUrl, '/api/mobile/hr/leaves', { method: 'POST', body: { starts_at: new Date().toISOString(), ends_at: new Date(Date.now() + 86400000).toISOString(), kind: 'conge' } });
+                  setMessage('Demande de congé enregistrée côté serveur.');
+                } catch (err) { setError(err.message); }
+              }}>Demander un congé</button>
             </div>
           )}
           {more === 'ops' && (

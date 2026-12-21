@@ -567,6 +567,12 @@ model Vacation {
   timezone           String   @default("Europe/Paris")
   cancelledAt        DateTime? @map("cancelled_at")
   replacementOfId    String?  @map("replacement_of_id")
+  planningStatus     String   @default("brouillon") @map("planning_status")
+  source             String   @default("manuel")
+  realized           Boolean  @default(false)
+  versionId          String?  @map("version_id")
+  publishedAt        DateTime? @map("published_at")
+  requiredQualification String? @map("required_qualification")
   post               SecurityPost @relation(fields: [companyId, postId], references: [companyId, id])
   assignments        VacationAssignment[]
 
@@ -2300,4 +2306,356 @@ model OpsOfflineConflict {
 
   @@index([companyId, createdAt])
   @@map("ops_offline_conflicts")
+}
+
+model HrEmploymentContract {
+  id               String    @id
+  companyId        String    @map("company_id")
+  agentId          String    @map("agent_id")
+  kind             String
+  timeMode         String    @map("time_mode")
+  startsOn         DateTime  @map("starts_on")
+  endsOn           DateTime? @map("ends_on")
+  weeklyMinutes    Int       @map("weekly_minutes")
+  classification   String?
+  coefficient      String?
+  hourlyRateCents  Int?      @map("hourly_rate_cents")
+  status           String    @default("actif")
+  legalDocument    Boolean   @default(false) @map("legal_document")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  amendments       HrContractAmendment[]
+
+  @@unique([companyId, id])
+  @@index([companyId, agentId])
+  @@map("hr_employment_contracts")
+}
+
+model HrContractAmendment {
+  id               String   @id
+  companyId        String   @map("company_id")
+  contractId       String   @map("contract_id")
+  effectiveFrom    DateTime @map("effective_from")
+  hourlyRateCents  Int?     @map("hourly_rate_cents")
+  weeklyMinutes    Int?     @map("weekly_minutes")
+  classification   String?
+  coefficient      String?
+  reason           String
+  createdAt        DateTime @default(now()) @map("created_at")
+  contract         HrEmploymentContract @relation(fields: [companyId, contractId], references: [companyId, id])
+
+  @@unique([companyId, id])
+  @@index([companyId, contractId, effectiveFrom])
+  @@map("hr_contract_amendments")
+}
+
+model HrProfessionalCard {
+  id                 String    @id
+  companyId          String    @map("company_id")
+  agentId            String    @map("agent_id")
+  number             String
+  activities         Json      @default("[]")
+  issuedAt           DateTime? @map("issued_at")
+  expiresAt          DateTime? @map("expires_at")
+  declarationStatus  String    @default("declaree") @map("declaration_status")
+  verificationStatus String    @default("non_verifiee") @map("verification_status")
+  cnapsChecked       Boolean   @default(false) @map("cnaps_checked")
+  createdAt          DateTime  @default(now()) @map("created_at")
+
+  @@unique([companyId, id])
+  @@index([companyId, agentId])
+  @@map("hr_professional_cards")
+}
+
+model HrTrainingRecord {
+  id               String    @id
+  companyId        String    @map("company_id")
+  agentId          String    @map("agent_id")
+  qualificationId  String?   @map("qualification_id")
+  kind             String
+  obtainedAt       DateTime  @map("obtained_at")
+  expiresAt        DateTime? @map("expires_at")
+  validityRule     String    @map("validity_rule")
+  verificationStatus String  @default("declaree") @map("verification_status")
+  createdAt        DateTime  @default(now()) @map("created_at")
+
+  @@unique([companyId, id])
+  @@index([companyId, agentId])
+  @@map("hr_training_records")
+}
+
+model HrAgentAvailability {
+  id         String   @id
+  companyId  String   @map("company_id")
+  agentId    String   @map("agent_id")
+  startsAt   DateTime @map("starts_at")
+  endsAt     DateTime @map("ends_at")
+  kind       String   @default("disponible")
+
+  @@index([companyId, agentId])
+  @@map("hr_agent_availabilities")
+}
+
+model HrLeaveRequest {
+  id          String   @id
+  companyId   String   @map("company_id")
+  agentId     String   @map("agent_id")
+  kind        String
+  startsAt    DateTime @map("starts_at")
+  endsAt      DateTime @map("ends_at")
+  status      String   @default("demandee")
+  reason      String?
+  medical     Boolean  @default(false)
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@unique([companyId, id])
+  @@index([companyId, agentId])
+  @@map("hr_leave_requests")
+}
+
+model HrAbsenceRecord {
+  id          String   @id
+  companyId   String   @map("company_id")
+  agentId     String   @map("agent_id")
+  kind        String
+  startsAt    DateTime @map("starts_at")
+  endsAt      DateTime? @map("ends_at")
+  justified   Boolean  @default(false)
+  sensitive   Boolean  @default(false)
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@unique([companyId, id])
+  @@index([companyId, agentId])
+  @@map("hr_absence_records")
+}
+
+model HrLaborRuleVersion {
+  id            String   @id
+  companyId     String   @map("company_id")
+  code          String
+  source        String
+  article       String
+  appliedFrom   DateTime @map("applied_from")
+  scope         String
+  exceptions    String?
+  conditions    String?
+  version       String
+  validation    String
+  imperative    Boolean  @default(false)
+  payload       Json     @default("{}")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@unique([companyId, code, version])
+  @@unique([companyId, id])
+  @@map("hr_labor_rule_versions")
+}
+
+model HrWorkTimePolicy {
+  id                 String  @id
+  companyId          String  @map("company_id")
+  dailyMaxMinutes    Int     @default(600) @map("daily_max_minutes")
+  weeklyMaxMinutes   Int     @default(2880) @map("weekly_max_minutes")
+  dailyRestMinutes   Int     @default(660) @map("daily_rest_minutes")
+  weeklyRestMinutes  Int     @default(2100) @map("weekly_rest_minutes")
+  derogation12h      Boolean @default(false) @map("derogation_12h")
+  pausePaid          Boolean @default(false) @map("pause_paid")
+  rounding           String  @default("half_up_cent")
+  ruleVersionId      String? @map("rule_version_id")
+
+  @@unique([companyId])
+  @@map("hr_work_time_policies")
+}
+
+model HrPlanningPeriod {
+  id         String   @id
+  companyId  String   @map("company_id")
+  startsOn   DateTime @map("starts_on")
+  endsOn     DateTime @map("ends_on")
+  status     String   @default("brouillon")
+
+  @@unique([companyId, id])
+  @@map("hr_planning_periods")
+}
+
+model HrPlanningVersion {
+  id          String   @id
+  companyId   String   @map("company_id")
+  periodId    String   @map("period_id")
+  label       String
+  status      String   @default("brouillon")
+  snapshot    Json     @default("{}")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@unique([companyId, id])
+  @@index([companyId, periodId])
+  @@map("hr_planning_versions")
+}
+
+model HrPlanningPublication {
+  id            String    @id
+  companyId     String    @map("company_id")
+  versionId     String    @map("version_id")
+  scope         String
+  targetId      String?   @map("target_id")
+  publishedAt   DateTime  @default(now()) @map("published_at")
+  notified      Boolean   @default(false)
+  realSend      Boolean   @default(false) @map("real_send")
+
+  @@unique([companyId, id])
+  @@map("hr_planning_publications")
+}
+
+model HrPlanningAck {
+  id             String    @id
+  companyId      String    @map("company_id")
+  publicationId  String    @map("publication_id")
+  agentId        String    @map("agent_id")
+  consultedAt    DateTime? @map("consulted_at")
+  confirmedAt    DateTime? @map("confirmed_at")
+
+  @@unique([companyId, publicationId, agentId])
+  @@map("hr_planning_acks")
+}
+
+model HrAgentOccupancy {
+  id          String   @id
+  companyId   String   @map("company_id")
+  agentId     String   @map("agent_id")
+  vacationId  String   @map("vacation_id")
+  startsAt    DateTime @map("starts_at")
+  endsAt      DateTime @map("ends_at")
+  status      String   @default("active")
+
+  @@unique([companyId, vacationId, agentId])
+  @@index([companyId, agentId])
+  @@map("hr_agent_occupancies")
+}
+
+model HrRecurrenceTemplate {
+  id          String   @id
+  companyId   String   @map("company_id")
+  siteId      String   @map("site_id")
+  postId      String   @map("post_id")
+  startTime   String   @map("start_time")
+  endTime     String   @map("end_time")
+  weekdays    Json     @default("[]")
+  cycle       String   @default("semaine")
+
+  @@unique([companyId, id])
+  @@map("hr_recurrence_templates")
+}
+
+model HrReplacementRequest {
+  id              String   @id
+  companyId       String   @map("company_id")
+  vacationId      String   @map("vacation_id")
+  absentAgentId   String?  @map("absent_agent_id")
+  reason          String
+  status          String   @default("demandee")
+  proposedAgentId String?  @map("proposed_agent_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  @@unique([companyId, id])
+  @@map("hr_replacement_requests")
+}
+
+model HrTimesheet {
+  id          String   @id
+  companyId   String   @map("company_id")
+  agentId     String   @map("agent_id")
+  periodStart DateTime @map("period_start")
+  periodEnd   DateTime @map("period_end")
+  status      String   @default("brouillon")
+  plannedMinutes Int   @default(0) @map("planned_minutes")
+  actualMinutes  Int   @default(0) @map("actual_minutes")
+  validatedMinutes Int @default(0) @map("validated_minutes")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@unique([companyId, id])
+  @@index([companyId, agentId])
+  @@map("hr_timesheets")
+}
+
+model HrTimesheetCorrection {
+  id           String   @id
+  companyId    String   @map("company_id")
+  timesheetId  String   @map("timesheet_id")
+  reason       String
+  before       Json
+  after        Json
+  actorId      String   @map("actor_id")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@index([companyId, timesheetId])
+  @@map("hr_timesheet_corrections")
+}
+
+model HrPayrollPeriod {
+  id          String    @id
+  companyId   String    @map("company_id")
+  startsOn    DateTime  @map("starts_on")
+  endsOn      DateTime  @map("ends_on")
+  status      String    @default("ouverte")
+  closedAt    DateTime? @map("closed_at")
+  payslipClaim Boolean  @default(false) @map("payslip_claim")
+  dsnSent     Boolean   @default(false) @map("dsn_sent")
+
+  @@unique([companyId, id])
+  @@map("hr_payroll_periods")
+}
+
+model HrPayrollVariable {
+  id            String   @id
+  companyId     String   @map("company_id")
+  periodId      String   @map("period_id")
+  agentId       String   @map("agent_id")
+  code          String
+  quantity      Decimal  @db.Decimal(12, 4)
+  amountCents   Int      @map("amount_cents")
+  rateCents     Int?     @map("rate_cents")
+  ruleVersionId String?  @map("rule_version_id")
+  source        Json     @default("{}")
+  status        String   @default("previsionnel")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@unique([companyId, id])
+  @@index([companyId, periodId, agentId])
+  @@map("hr_payroll_variables")
+}
+
+model HrPayrollExport {
+  id          String   @id
+  companyId   String   @map("company_id")
+  periodId    String   @map("period_id")
+  format      String
+  mapping     Json     @default("{}")
+  realSend    Boolean  @default(false) @map("real_send")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@unique([companyId, id])
+  @@map("hr_payroll_exports")
+}
+
+model HrCostRate {
+  id              String   @id
+  companyId       String   @map("company_id")
+  agentId         String?  @map("agent_id")
+  hourlyCostCents Int      @map("hourly_cost_cents")
+  chargesRate     Decimal  @db.Decimal(8, 4)
+  estimated       Boolean  @default(true)
+  effectiveFrom   DateTime @map("effective_from")
+
+  @@unique([companyId, id])
+  @@map("hr_cost_rates")
+}
+
+model HrSensitiveAccess {
+  id         String   @id
+  companyId  String   @map("company_id")
+  actorId    String   @map("actor_id")
+  targetType String   @map("target_type")
+  targetId   String   @map("target_id")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([companyId, createdAt])
+  @@map("hr_sensitive_accesses")
 }

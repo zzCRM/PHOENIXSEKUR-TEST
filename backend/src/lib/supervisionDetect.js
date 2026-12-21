@@ -578,6 +578,8 @@ export async function detectCompany(companyId, { now = new Date() } = {}) {
 
   const { detectOpsCompany } = await import('./opsDetect.js');
   const ops = await detectOpsCompany(companyId, { now });
+  const { detectHrCompany } = await import('./hrDetect.js');
+  const hr = await detectHrCompany(companyId, { now });
 
   return {
     companyId,
@@ -586,6 +588,7 @@ export async function detectCompany(companyId, { now = new Date() } = {}) {
     posts: posts.length,
     qualifications: qualifications.length,
     ops: ops.raised,
+    hr: hr.raised,
   };
 }
 
