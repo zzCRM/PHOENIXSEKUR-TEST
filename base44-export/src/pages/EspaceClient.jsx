@@ -35,6 +35,27 @@ const TYPE_CONFIG = {
   autre: { label: 'Autre', color: 'text-gray-600' },
 };
 
+function ClientHrPanel() {
+  const portal = useQuery({
+    queryKey: ['hr-portal'],
+    queryFn: async () => {
+      const { hrApi } = await import('@/api/hrClient');
+      return hrApi.portal();
+    },
+  });
+  const data = portal.data || {};
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-muted-foreground">Planning de prestation, postes couverts et heures de service autorisées. Salaires, contrats, documents RH, motifs médicaux et données PTI sensibles ne sont pas exposés.</p>
+      {(data.vacations || []).map((row) => (
+        <Card key={row.id} className="p-3 text-sm">
+          {row.siteId} · {row.postId} · {row.covered ? 'couvert' : 'vacant'}
+        </Card>
+      ))}
+    </div>
+  );
+}
+
 function ClientOpsPanel() {
   const portal = useQuery({
     queryKey: ['ops-portal'],
@@ -181,6 +202,7 @@ export default function EspaceClient() {
           {canDemandes && <TabsTrigger value="demandes">Demandes</TabsTrigger>}
           <TabsTrigger value="infos">Informations légales</TabsTrigger>
           <TabsTrigger value="exploitation">Prestation</TabsTrigger>
+          <TabsTrigger value="couverture">Couverture</TabsTrigger>
         </TabsList>
 
         {/* PLANNING */}
@@ -282,6 +304,10 @@ export default function EspaceClient() {
 
         <TabsContent value="exploitation">
           <ClientOpsPanel />
+        </TabsContent>
+
+        <TabsContent value="couverture">
+          <ClientHrPanel />
         </TabsContent>
 
         {/* DOCUMENTS */}

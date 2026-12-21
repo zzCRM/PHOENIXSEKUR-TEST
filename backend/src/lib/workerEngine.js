@@ -33,6 +33,7 @@ export const JOB_KINDS = [
   'snapshot_tick',
   'pti_tick',
   'ops_tick',
+  'hr_tick',
 ];
 
 function backoffMs(attempts) {
@@ -109,6 +110,11 @@ async function runKind(job) {
   if (job.kind === 'ops_tick') {
     const { detectOpsAllCompanies } = await import('./opsDetect.js');
     const result = await detectOpsAllCompanies();
+    return { companies: result.length, pti_queue: false };
+  }
+  if (job.kind === 'hr_tick') {
+    const { detectHrAllCompanies } = await import('./hrDetect.js');
+    const result = await detectHrAllCompanies();
     return { companies: result.length, pti_queue: false };
   }
   return { ignored: true };

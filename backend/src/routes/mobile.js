@@ -17,11 +17,13 @@ import { endProtection, receiveDistress, recordDeviceState, startProtection } fr
 import { PtiError } from '../lib/ptiEngine.js';
 import { mobileOpsBootstrap, syncOffline } from '../lib/opsEngine.js';
 import { OpsError } from '../lib/opsState.js';
+import { confirmVacation, consultPlanning, mobileHrBootstrap, requestLeave, answerReplacement, recordAvailability } from '../lib/hrEngine.js';
+import { HrError } from '../lib/hrState.js';
 
 const router = Router();
 
 function send(res, err) {
-  if (err instanceof MobileError || err instanceof ClockingError || err instanceof PtiError || err instanceof OpsError) {
+  if (err instanceof MobileError || err instanceof ClockingError || err instanceof PtiError || err instanceof OpsError || err instanceof HrError) {
     return res.status(err.status).json({ error: err.message, code: err.code });
   }
   console.error('Mobile error', err);
@@ -137,6 +139,54 @@ router.get('/ops', async (req, res) => {
 router.post('/ops/sync', async (req, res) => {
   try {
     res.json(await syncOffline(req.user, req.body || {}));
+  } catch (err) {
+    send(res, err);
+  }
+});
+
+router.get('/hr', async (req, res) => {
+  try {
+    res.json(await mobileHrBootstrap(req.user));
+  } catch (err) {
+    send(res, err);
+  }
+});
+
+router.post('/hr/leaves', async (req, res) => {
+  try {
+    res.status(201).json(await requestLeave(req.user, req.body || {}));
+  } catch (err) {
+    send(res, err);
+  }
+});
+
+router.post('/hr/vacations/:id/confirm', async (req, res) => {
+  try {
+    res.json(await confirmVacation(req.user, req.params.id));
+  } catch (err) {
+    send(res, err);
+  }
+});
+
+router.post('/hr/publications/:id/consult', async (req, res) => {
+  try {
+    res.json(await consultPlanning(req.user, req.params.id));
+  } catch (err) {
+    send(res, err);
+  }
+});
+
+router.post('/hr/replacements/:id/answer', async (req, res) => {
+  try {
+    res.json(await answerReplacement(req.user, req.params.id, req.body || {}));
+  } catch (err) {
+    send(res, err);
+  }
+});
+
+router.post('/hr/unavailability', async (req, res) => {
+  try {
+    res.status(201).json(await recordAvailability(req.user, { ...(req.body || {}), kind: 'indisponible' }));
   } catch (err) {
     send(res, err);
   }
