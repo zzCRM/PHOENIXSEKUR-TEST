@@ -17,7 +17,7 @@ Un GO local ou une CI verte ne constitue jamais une autorisation de déploiement
 ## 2. Commit final
 
 - Commit de code : `1acf7e02313823187c75cb4f4435f5337aa5c1d6`
-- HEAD documentaire dont la CI est consignée ci-dessous : à renseigner après publication de ce rapport
+- HEAD documentaire dont la CI est consignée ci-dessous : `57e8fb46af66f5f7151c4bac71fa74fba8970e48`
 - Commit final de la branche : HEAD publié de `cursor/lot9-planning-rh-0ef1`, y compris la consignation de cette CI
 - PR 24 non fusionnée, base `cursor/lot8-exploitation-terrain-0ef1`
 
@@ -333,8 +333,12 @@ HEAD de code `1acf7e02313823187c75cb4f4435f5337aa5c1d6`, 21 décembre 2026 vers 
 - run pull request `50757909477`, job `156629869394` : migrations 0 à 9 puis `a10` puis `a11`, backend 215/215, frontend 46/46, mobile 6/6, builds succès
 - run push `50757889380`, job `156629804594` : mêmes résultats
 
-La CI du HEAD documentaire sera consignée après publication de ce rapport.
-Cette validation n’autorise aucun déploiement.
+HEAD documentaire `57e8fb46af66f5f7151c4bac71fa74fba8970e48`, 21 décembre 2026 vers 09:16–09:19 heure de Paris :
+
+- run pull request `50758499341`, job `156631786870` : migrations 0 à 9 puis `a10` puis `a11`, backend 215/215, frontend 46/46, mobile 6/6, builds succès
+- run push `50758491007`, job `156631758273` : mêmes résultats
+
+La CI de test du lot 9 est validée sur le HEAD documentaire. Cette validation n’autorise aucun déploiement.
 
 ## 37. Essais physiques réellement réalisés
 
