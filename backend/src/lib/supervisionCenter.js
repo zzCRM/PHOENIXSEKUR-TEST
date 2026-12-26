@@ -18,7 +18,7 @@ function requireStaff(user) {
   }
 }
 
-async function canConsultGps(user) {
+export async function canConsultGps(user) {
   if (['admin', 'superadmin'].includes(user.role)) return true;
   if (user.role !== 'supervisor') return false;
   const agents = (await prisma.agent.findMany({ where: { companyId: user.companyId } })).map(toApiRecord);

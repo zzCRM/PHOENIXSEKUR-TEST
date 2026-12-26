@@ -1,13 +1,14 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { MapContainer, TileLayer, CircleMarker, Circle, Popup } from 'react-leaflet';
-import { AlertTriangle, Radio, Shield } from 'lucide-react';
+import { MapContainer, TileLayer, CircleMarker, Circle, Popup, Polyline, useMap } from 'react-leaflet';
+import { AlertTriangle, Radio, Route, Shield } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import PageHeader from '@/components/shared/PageHeader';
 import { supervisionApi } from '@/api/supervisionClient';
+import { checkpointTone, roundProgress, tracedPath } from '@/lib/roundTrace';
 import 'leaflet/dist/leaflet.css';
 
 const STAT_LABELS = [
@@ -38,6 +39,19 @@ const REPORTS = [
   ['alertes_non_traitees', 'Alertes non traitées'],
 ];
 
+function FitRoundMap({ points }) {
+  const map = useMap();
+  useEffect(() => {
+    if (!points.length) return;
+    if (points.length === 1) {
+      map.setView(points[0], 16);
+      return;
+    }
+    map.fitBounds(points, { padding: [24, 24] });
+  }, [map, points]);
+  return null;
+}
+
 const EMPTY_FILTERS = {
   company_id: '',
   agency_id: '',
@@ -58,6 +72,8 @@ export default function CentreSupervision() {
   const [comment, setComment] = useState('');
   const [assigneeId, setAssigneeId] = useState('');
   const [actionError, setActionError] = useState('');
+  const [roundSiteId, setRoundSiteId] = useState('');
+  const [selectedRoundId, setSelectedRoundId] = useState(null);
   const query = useMemo(() => {
     const params = new URLSearchParams();
     Object.entries(filters).forEach(([key, value]) => { if (value) params.set(key, value); });
@@ -68,7 +84,32 @@ export default function CentreSupervision() {
   const overview = useQuery({ queryKey: ['supervision-overview', query], queryFn: () => supervisionApi.overview(query), refetchInterval: 15000 });
   const alerts = useQuery({ queryKey: ['supervision-alerts', query], queryFn: () => supervisionApi.alerts(query), refetchInterval: 15000 });
   const map = useQuery({ queryKey: ['supervision-map', filters.site_id], queryFn: () => supervisionApi.map(filters.site_id ? `?site_id=${filters.site_id}` : ''), refetchInterval: 20000 });
+  const rounds = useQuery({
+    queryKey: ['supervision-rounds', roundSiteId],
+    queryFn: () => supervisionApi.rounds(roundSiteId ? `?site_id=${roundSiteId}` : ''),
+    refetchInterval: 8000,
+  });
   const detail = useQuery({ queryKey: ['supervision-alert', selected], queryFn: () => supervisionApi.alert(selected), enabled: Boolean(selected) });
+  const liveRounds = rounds.data?.live || [];
+  const historyRounds = rounds.data?.history || [];
+  const liveKey = liveRounds.map((row) => row.id).join(',');
+  const historyKey = historyRounds.map((row) => row.id).join(',');
+  useEffect(() => {
+    if (liveRounds[0]) {
+      setSelectedRoundId((prev) => (liveRounds.some((row) => row.id === prev) ? prev : liveRounds[0].id));
+      return;
+    }
+    setSelectedRoundId((prev) => (historyRounds.some((row) => row.id === prev) ? prev : (historyRounds[0]?.id || null)));
+  }, [liveKey, historyKey]);
+  const selectedRound = [...liveRounds, ...historyRounds].find((row) => row.id === selectedRoundId) || liveRounds[0] || historyRounds[0] || null;
+  const selectedPath = tracedPath(selectedRound || {});
+  const mapPoints = useMemo(() => {
+    const fromCheckpoints = (selectedRound?.checkpoints || [])
+      .filter((checkpoint) => Number.isFinite(Number(checkpoint.latitude)) && Number.isFinite(Number(checkpoint.longitude)))
+      .map((checkpoint) => [Number(checkpoint.latitude), Number(checkpoint.longitude)]);
+    if (fromCheckpoints.length) return fromCheckpoints;
+    return selectedPath.map((point) => [point.latitude, point.longitude]);
+  }, [selectedRound, selectedPath]);
 
   const stats = overview.data || {};
   const worker = stats.worker || {};
@@ -117,6 +158,100 @@ export default function CentreSupervision() {
           <p className="text-lg font-semibold">{worker.available ? 'disponible' : 'indisponible'}</p>
         </Card>
       </div>
+
+      <Card className="p-4 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-semibold flex items-center gap-2"><Route className="w-4 h-4" /> Rondes en direct</h2>
+          <select
+            className="border rounded-md px-3 py-2 text-sm bg-background"
+            aria-label="Site de la ronde"
+            value={roundSiteId}
+            onChange={(e) => { setRoundSiteId(e.target.value); setSelectedRoundId(null); }}
+          >
+            <option value="">Tous les sites</option>
+            {(rounds.data?.sites || []).map((site) => (
+              <option key={site.id} value={site.id}>{site.name}</option>
+            ))}
+          </select>
+        </div>
+        <p className="text-xs text-muted-foreground">Quand un agent part en ronde, les points de contrôle se tracent au fur et à mesure. L’historique ci-dessous porte sur la journée, heure de Paris.</p>
+        {rounds.error && <p className="text-sm text-destructive">{rounds.error.message}</p>}
+        <div className="grid gap-4 lg:grid-cols-2">
+          <div className="space-y-3">
+            {liveRounds.length === 0 && <p className="text-sm text-muted-foreground">Aucune ronde en cours{roundSiteId ? ' sur ce site' : ''}.</p>}
+            {liveRounds.map((run) => {
+              const progress = roundProgress(run);
+              return (
+                <button key={run.id} className={`w-full text-left border rounded-lg p-3 ${selectedRound?.id === run.id ? 'border-primary' : ''}`} onClick={() => setSelectedRoundId(run.id)}>
+                  <div className="flex justify-between gap-2">
+                    <span className="font-medium">{run.agent_name || 'Agent'} · {run.site_name || 'Site'}</span>
+                    <Badge>{run.status}</Badge>
+                  </div>
+                  <p className="text-xs text-muted-foreground">{run.template_name || 'Ronde'} · {progress.label} points · début {run.started_at ? new Date(run.started_at).toLocaleTimeString('fr-FR') : '—'}</p>
+                </button>
+              );
+            })}
+            {selectedRound && (
+              <div className="space-y-2">
+                <p className="text-sm font-medium">Points de contrôle tracés</p>
+                {(selectedRound.checkpoints || []).length === 0 && <p className="text-sm text-muted-foreground">Ronde libre : les scans apparaîtront ici dès qu’un point est validé.</p>}
+                <ol className="space-y-2">
+                  {(selectedRound.checkpoints || []).map((checkpoint) => {
+                    const tone = checkpointTone(checkpoint.status);
+                    return (
+                      <li key={checkpoint.id} className="flex items-start gap-2 text-sm">
+                        <span className={`mt-1 h-2.5 w-2.5 rounded-full ${tone === 'done' ? 'bg-emerald-600' : tone === 'skipped' ? 'bg-amber-500' : 'bg-slate-300'}`} />
+                        <span>
+                          {checkpoint.sequence}. {checkpoint.name} · {checkpoint.status === 'valide' ? 'tracé' : checkpoint.status === 'saute' ? 'sauté' : 'en attente'}
+                          {checkpoint.scanned_at ? ` · ${new Date(checkpoint.scanned_at).toLocaleTimeString('fr-FR')}` : ''}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </div>
+            )}
+          </div>
+          <div className="h-72 rounded-lg overflow-hidden">
+            <MapContainer center={[46.6, 2.4]} zoom={5} className="h-full w-full">
+              <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+              <FitRoundMap points={mapPoints} />
+              {(selectedRound?.checkpoints || []).filter((checkpoint) => Number.isFinite(Number(checkpoint.latitude)) && Number.isFinite(Number(checkpoint.longitude))).map((checkpoint) => (
+                <CircleMarker
+                  key={checkpoint.id}
+                  center={[checkpoint.latitude, checkpoint.longitude]}
+                  radius={8}
+                  pathOptions={{ color: checkpoint.status === 'valide' ? '#15803d' : checkpoint.status === 'saute' ? '#b45309' : '#64748b' }}
+                >
+                  <Popup>{checkpoint.sequence}. {checkpoint.name} · {checkpoint.status}</Popup>
+                </CircleMarker>
+              ))}
+              {selectedPath.length >= 2 && (
+                <Polyline positions={selectedPath.map((point) => [point.latitude, point.longitude])} pathOptions={{ color: '#0f766e' }} />
+              )}
+            </MapContainer>
+          </div>
+        </div>
+        <div className="space-y-2">
+          <h3 className="font-medium">Historique des rondes de la journée</h3>
+          {historyRounds.length === 0 && <p className="text-sm text-muted-foreground">Aucune ronde enregistrée aujourd’hui{roundSiteId ? ' sur ce site' : ''}.</p>}
+          {historyRounds.map((run) => {
+            const progress = roundProgress(run);
+            return (
+              <button key={`hist-${run.id}`} className="w-full text-left border rounded-lg p-3" onClick={() => setSelectedRoundId(run.id)}>
+                <div className="flex justify-between gap-2">
+                  <span>{run.agent_name || 'Agent'} · {run.site_name || 'Site'} · {run.template_name || 'Ronde'}</span>
+                  <Badge variant="outline">{run.status}</Badge>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {progress.label} points · {run.started_at ? new Date(run.started_at).toLocaleTimeString('fr-FR') : '—'}
+                  {run.ended_at ? ` → ${new Date(run.ended_at).toLocaleTimeString('fr-FR')}` : ' · en cours'}
+                </p>
+              </button>
+            );
+          })}
+        </div>
+      </Card>
 
       <Card className="p-4 grid gap-3 md:grid-cols-4">
         <Input placeholder="Société" value={filters.company_id} onChange={(e) => setFilter('company_id', e.target.value)} />

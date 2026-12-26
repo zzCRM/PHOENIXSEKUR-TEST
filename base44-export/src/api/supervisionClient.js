@@ -32,6 +32,7 @@ async function supervisionFetch(path, { method = 'GET', body } = {}) {
 export const supervisionApi = {
   overview: (query = '') => supervisionFetch(`/overview${query}`),
   map: (query = '') => supervisionFetch(`/map${query}`),
+  rounds: (query = '') => supervisionFetch(`/rounds${query}`),
   alerts: (query = '') => supervisionFetch(`/alerts${query}`),
   alert: (id) => supervisionFetch(`/alerts/${id}`),
   ack: (id, body) => supervisionFetch(`/alerts/${id}/ack`, { method: 'POST', body }),

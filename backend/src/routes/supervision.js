@@ -9,6 +9,7 @@ import {
   transitionAlert,
 } from '../lib/alertService.js';
 import { saveSupervisionPolicy, supervisionMap, supervisionOverview } from '../lib/supervisionCenter.js';
+import { supervisionRounds } from '../lib/supervisionRounds.js';
 import { listOnCall, upsertOnCall } from '../lib/onCallService.js';
 import { escalateAlertManually } from '../lib/escalationService.js';
 import { buildSupervisionReport, scheduleSupervisionReport } from '../lib/supervisionReports.js';
@@ -36,6 +37,10 @@ router.get('/overview', async (req, res) => {
 
 router.get('/map', async (req, res) => {
   try { res.json(await supervisionMap(req.user, req.query || {})); } catch (err) { send(res, err); }
+});
+
+router.get('/rounds', async (req, res) => {
+  try { res.json(await supervisionRounds(req.user, req.query || {})); } catch (err) { send(res, err); }
 });
 
 router.get('/alerts', async (req, res) => {
