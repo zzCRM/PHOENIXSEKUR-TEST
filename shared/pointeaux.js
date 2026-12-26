@@ -120,6 +120,10 @@ export function checkRonde({ next: clean, previous, changedKeys = [], site, poin
   if (!siteId) throw new IntegrityError('site_requis', 'Une ronde doit être rattachée à un site.');
   if (!site || site.id !== siteId) throw new IntegrityError('site_inconnu', 'Le site de la ronde est introuvable dans votre société.');
   if (!str(clean.name)) throw new IntegrityError('nom_requis', 'Le nom de la ronde est obligatoire.');
+  const requestedClientId = str(clean.client_id);
+  if (requestedClientId && requestedClientId !== str(site.client_id)) {
+    throw new IntegrityError('client_autre_site', 'Le site choisi n’appartient pas à ce client.', 409);
+  }
 
   const base = {
     ...clean,

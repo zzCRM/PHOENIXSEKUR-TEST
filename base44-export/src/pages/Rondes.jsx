@@ -25,6 +25,7 @@ import {
   rondePointCount,
   rondeUsesPoints,
 } from '@/lib/pointeaux';
+import { applyClientChoice, applySiteChoice, clientLabel, sitesForClient } from '@/lib/rondeClientSite';
 
 const SENS_RONDE = ['Les deux sens', 'Sens horaire uniquement', 'Sens anti-horaire uniquement'];
 
@@ -38,6 +39,7 @@ export default function Rondes() {
   const enabled = !!companyId;
   const { data: rondes = [] } = useQuery({ queryKey: ['rondes', companyId], queryFn: () => base44.entities.Ronde.filter({ company_id: companyId }), enabled });
   const { data: sites = [] } = useQuery({ queryKey: ['sites', companyId], queryFn: () => base44.entities.Site.filter({ company_id: companyId }), enabled });
+  const { data: clients = [] } = useQuery({ queryKey: ['clients', companyId], queryFn: () => base44.entities.Client.filter({ company_id: companyId }), enabled });
   const { data: pointeaux = [] } = useQuery({ queryKey: ['pointeaux', companyId], queryFn: () => base44.entities.Pointeau.filter({ company_id: companyId }), enabled });
   const { data: runs = [] } = useQuery({ queryKey: ['round_runs', companyId], queryFn: () => roundsApi.runs(), enabled });
   const { data: schedules = [] } = useQuery({ queryKey: ['round_schedules', companyId], queryFn: () => roundsApi.schedules(), enabled });
@@ -225,6 +227,7 @@ export default function Rondes() {
         saving={createMut.isPending || updateMut.isPending}
         ronde={editRonde}
         sites={sites}
+        clients={clients}
         pointeaux={pointeaux}
       />
     </div>
@@ -236,7 +239,7 @@ const emptyForm = () => ({
   allow_skip: false, sens_ronde: 'Les deux sens', status: 'actif',
 });
 
-function RondeFormDialog({ open, onClose, onSubmit, saving, ronde, sites, pointeaux = [] }) {
+function RondeFormDialog({ open, onClose, onSubmit, saving, ronde, sites, clients = [], pointeaux = [] }) {
   const [activeTab, setActiveTab] = useState('general');
   const [form, setForm] = useState(emptyForm());
   const [pointIds, setPointIds] = useState([]);
@@ -253,7 +256,15 @@ function RondeFormDialog({ open, onClose, onSubmit, saving, ronde, sites, pointe
       setUnresolved([]);
       return;
     }
-    setForm({ ...emptyForm(), ...ronde });
+    const site = sites.find((item) => item.id === ronde.site_id);
+    const client = clients.find((item) => item.id === (ronde.client_id || site?.client_id));
+    setForm({
+      ...emptyForm(),
+      ...ronde,
+      client_id: ronde.client_id || site?.client_id || '',
+      client_name: ronde.client_name || clientLabel(client) || site?.client_name || '',
+      site_name: ronde.site_name || site?.name || '',
+    });
     if (rondeUsesPoints(ronde)) {
       setPointIds([...ronde.points].sort((a, b) => (a.ordre ?? 0) - (b.ordre ?? 0)).map((entry) => entry.pointeau_id));
       setUnresolved([]);
@@ -268,20 +279,32 @@ function RondeFormDialog({ open, onClose, onSubmit, saving, ronde, sites, pointe
       setPointIds(ids);
       setUnresolved(missing);
     }
-  }, [ronde, open, pointeaux]);
+  }, [ronde, open, pointeaux, sites, clients]);
 
   const update = (key, value) => setForm((prev) => ({ ...prev, [key]: value }));
   const pointeauxById = useMemo(() => new Map(pointeaux.map((p) => [p.id, p])), [pointeaux]);
 
+  const handleClientChange = (clientId) => {
+    const client = clients.find((item) => item.id === clientId);
+    setForm((prev) => applyClientChoice(prev, client));
+    const nextSiteId = form.client_id === clientId ? form.site_id : '';
+    if (!nextSiteId && pointIds.length) {
+      setPointIds([]);
+      setPointsTouched(true);
+    }
+  };
+
   const handleSiteChange = (siteId) => {
     const site = sites.find((item) => item.id === siteId);
-    setForm((prev) => ({ ...prev, site_id: siteId, site_name: site?.name || '', client_id: site?.client_id || '', client_name: site?.client_name || '' }));
+    setForm((prev) => applySiteChoice(prev, site, clients));
     const kept = pointIds.filter((id) => pointeauxById.get(id)?.site_id === siteId);
     if (kept.length !== pointIds.length) {
       setPointIds(kept);
       setPointsTouched(true);
     }
   };
+
+  const clientSites = useMemo(() => sitesForClient(sites, form.client_id), [sites, form.client_id]);
 
   const sitePointeaux = useMemo(
     () => pointeaux.filter((p) => p.site_id === form.site_id && p.status !== 'archive'),
@@ -301,7 +324,7 @@ function RondeFormDialog({ open, onClose, onSubmit, saving, ronde, sites, pointe
     setPointsTouched(true);
   };
 
-  const canSave = form.name.trim() && form.site_id && !saving;
+  const canSave = form.name.trim() && form.client_id && form.site_id && !saving;
 
   const submit = () => {
     const { points: _points, checkpoints: _checkpoints, id: _id, created_date: _c, updated_date: _u, ...rest } = form;
@@ -352,18 +375,23 @@ function RondeFormDialog({ open, onClose, onSubmit, saving, ronde, sites, pointe
               <>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <Label className="text-xs mb-1.5 block">Client</Label>
-                    <Input value={form.client_name} readOnly placeholder="— auto via le site —" className="bg-muted/30" />
+                    <Label className="text-xs mb-1.5 block">Client *</Label>
+                    <Select value={form.client_id} onValueChange={handleClientChange}>
+                      <SelectTrigger data-testid="ronde-client"><SelectValue placeholder="Sélectionner un client" /></SelectTrigger>
+                      <SelectContent>{clients.map((client) => <SelectItem key={client.id} value={client.id}>{clientLabel(client)}</SelectItem>)}</SelectContent>
+                    </Select>
                   </div>
                   <div>
                     <Label className="text-xs mb-1.5 block">Site *</Label>
-                    <Select value={form.site_id} onValueChange={handleSiteChange}>
-                      <SelectTrigger data-testid="ronde-site"><SelectValue placeholder="Sélectionner un site" /></SelectTrigger>
-                      <SelectContent>{sites.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}</SelectContent>
+                    <Select value={form.site_id} onValueChange={handleSiteChange} disabled={!form.client_id}>
+                      <SelectTrigger data-testid="ronde-site"><SelectValue placeholder={form.client_id ? 'Sélectionner un site' : 'Choisir d’abord un client'} /></SelectTrigger>
+                      <SelectContent>{clientSites.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}</SelectContent>
                     </Select>
                   </div>
                 </div>
-                {!form.site_id && <p className="text-xs text-amber-700 -mt-3">Une ronde appartient obligatoirement à un site. Elle ne peut utiliser que les pointeaux de ce site.</p>}
+                {!form.client_id && <p className="text-xs text-amber-700 -mt-3">Choisissez le client concerné, puis le site de la ronde.</p>}
+                {form.client_id && !form.site_id && <p className="text-xs text-amber-700 -mt-3">Une ronde appartient obligatoirement à un site de ce client. Elle ne peut utiliser que les pointeaux de ce site.</p>}
+                {form.client_id && clientSites.length === 0 && <p className="text-xs text-amber-700 -mt-3">Aucun site n’est rattaché à ce client.</p>}
 
                 <div>
                   <div className="flex items-center gap-2 mb-3">
