@@ -92,7 +92,16 @@ export default function CentreSupervision() {
   const detail = useQuery({ queryKey: ['supervision-alert', selected], queryFn: () => supervisionApi.alert(selected), enabled: Boolean(selected) });
   const liveRounds = rounds.data?.live || [];
   const historyRounds = rounds.data?.history || [];
-  const selectedRound = [...liveRounds, ...historyRounds].find((row) => row.id === selectedRoundId) || liveRounds[0] || null;
+  const liveKey = liveRounds.map((row) => row.id).join(',');
+  const historyKey = historyRounds.map((row) => row.id).join(',');
+  useEffect(() => {
+    if (liveRounds[0]) {
+      setSelectedRoundId((prev) => (liveRounds.some((row) => row.id === prev) ? prev : liveRounds[0].id));
+      return;
+    }
+    setSelectedRoundId((prev) => (historyRounds.some((row) => row.id === prev) ? prev : (historyRounds[0]?.id || null)));
+  }, [liveKey, historyKey]);
+  const selectedRound = [...liveRounds, ...historyRounds].find((row) => row.id === selectedRoundId) || liveRounds[0] || historyRounds[0] || null;
   const selectedPath = tracedPath(selectedRound || {});
   const mapPoints = useMemo(() => {
     const fromCheckpoints = (selectedRound?.checkpoints || [])
