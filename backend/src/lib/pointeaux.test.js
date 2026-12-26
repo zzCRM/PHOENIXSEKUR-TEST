@@ -72,10 +72,14 @@ test('un tag de début ou fin de service d’un site ne peut pas devenir un poin
 test('ronde : site obligatoire à la création, service jamais exigé', () => {
   refuse(() => checkRonde({ next: { name: 'R' }, site: null, operation: 'create' }), 'site_requis');
   refuse(() => checkRonde({ next: { name: 'R', site_id: 'zz' }, site: null, operation: 'create' }), 'site_inconnu');
-  const generale = checkRonde({ next: { name: 'Ronde générale', site_id: 's1', client_id: 'faux' }, site, operation: 'create' });
+  const generale = checkRonde({ next: { name: 'Ronde générale', site_id: 's1' }, site, operation: 'create' });
   assert.equal(generale.data.site_id, 's1');
   assert.equal(generale.data.client_id, 'c1');
   assert.equal('service_id' in generale.data, false);
+  refuse(() => checkRonde({ next: { name: 'Ronde générale', site_id: 's1', client_id: 'faux' }, site, operation: 'create' }), 'client_autre_site');
+  const avecClient = checkRonde({ next: { name: 'Ronde générale', site_id: 's1', client_id: 'c1' }, site, operation: 'create' });
+  assert.equal(avecClient.data.client_id, 'c1');
+  assert.equal(avecClient.data.client_name, 'Client');
 });
 
 test('ronde : seuls les pointeaux actifs avec tag du même site sont acceptés', () => {
